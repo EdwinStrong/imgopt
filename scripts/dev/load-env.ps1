@@ -33,5 +33,6 @@ $env:TF_VAR_cloudflare_zone_id = $env:CLOUDFLARE_ZONE_ID
 $env:TF_VAR_github_owner = $env:GITHUB_OWNER
 $env:TF_VAR_github_repo = $env:GITHUB_REPO
 $env:TF_VAR_budget_alert_email = $env:BUDGET_ALERT_EMAIL
+$env:TF_VAR_alert_email = $env:BUDGET_ALERT_EMAIL
 
 Write-Host "Loaded $envFile (values hidden)."
