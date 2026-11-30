@@ -1,0 +1,196 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from imgopt.adapters.inbound.http.app import create_app
+from imgopt.config import Settings
+from tests.helpers import succeeded_job
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 128
+
+
+def _payload(**overrides: object) -> dict[str, object]:
+    body: dict[str, object] = {
+        "filename": "foto.jpg",
+        "contentType": "image/jpeg",
+        "bytes": 4_821_337,
+        "tool": "optimize",
+    }
+    body.update(overrides)
+    return body
+
+
+def _upload(client: TestClient, **overrides: object):
+    return client.post(
+        "/api/v1/uploads",
+        json=_payload(**overrides),
+        headers={
+            "CF-Turnstile-Response": "test-token",
+            "x-amz-content-sha256": "a" * 64,
+        },
+    )
+
+
+def test_healthz(client: TestClient) -> None:
+    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/api/v1/healthz").json() == {"status": "ok"}
+
+
+def test_config(client: TestClient) -> None:
+    response = client.get("/api/v1/config")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["limits"]["maxUploadBytes"] == 25 * 1024 * 1024
+    assert body["limits"]["acceptedContentTypes"] == [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/avif",
+    ]
+    assert [variant["id"] for variant in body["variants"]] == [
+        "optimized",
+        "avif",
+        "thumb",
+    ]
+    assert body["maxFiles"] == 1
+
+
+def test_create_upload_and_read_job(client: TestClient) -> None:
+    response = _upload(client)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "pending_upload"
+    assert body["upload"]["url"].endswith(f"/api/v1/dev/uploads/{body['jobId']}")
+    assert body["expiresAt"].endswith("Z")
+
+    job = client.get(f"/api/v1/jobs/{body['jobId']}")
+    assert job.status_code == 200
+    assert job.json()["source"]["filename"] == "foto.jpg"
+    assert job.json()["progress"] == 0
+    assert job.json()["stage"] is None
+
+
+def test_upload_sanitizes_filename(client: TestClient) -> None:
+    response = _upload(client, filename="../../etc/passwd.jpg")
+    assert response.status_code == 201
+    job = client.get(f"/api/v1/jobs/{response.json()['jobId']}").json()
+    assert job["source"]["filename"] == "passwd.jpg"
+
+
+def test_missing_turnstile_header_is_problem_json(client: TestClient) -> None:
+    response = client.post("/api/v1/uploads", json=_payload())
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["code"] == "captcha_failed"
+
+
+def test_invalid_turnstile_token(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/uploads",
+        json=_payload(),
+        headers={"CF-Turnstile-Response": "invalid-token"},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "captcha_failed"
+
+
+def test_unsupported_content_type_returns_415(client: TestClient) -> None:
+    response = _upload(client, contentType="image/gif")
+    assert response.status_code == 415
+    assert response.json()["code"] == "unsupported_content_type"
+
+
+def test_too_large_returns_413(client: TestClient) -> None:
+    response = _upload(client, bytes=26 * 1024 * 1024)
+    assert response.status_code == 413
+    assert response.json()["code"] == "upload_too_large"
+
+
+def test_invalid_body_returns_422_problem(client: TestClient) -> None:
+    response = _upload(client, bytes=0)
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["code"] == "invalid_request"
+
+
+def test_rate_limit_returns_429(settings: Settings) -> None:
+    limited = settings.model_copy(update={"rate_limit_per_hour": 0})
+    app = create_app(limited)
+    with TestClient(app) as client:
+        response = _upload(client)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"]
+    assert response.json()["code"] == "rate_limited"
+
+
+def test_unknown_or_malformed_job_returns_410(client: TestClient) -> None:
+    for job_id in ("not-a-uuid", "7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11"):
+        response = client.get(f"/api/v1/jobs/{job_id}")
+        assert response.status_code == 410
+        assert response.json()["code"] == "job_not_found"
+
+
+def test_download_before_ready_returns_409(client: TestClient) -> None:
+    job_id = _upload(client).json()["jobId"]
+    response = client.get(f"/api/v1/jobs/{job_id}/download/avif")
+    assert response.status_code == 409
+    assert response.json()["code"] == "job_not_ready"
+
+
+def test_download_succeeded_job(client: TestClient, app) -> None:
+    job = succeeded_job()
+    app.state.container.jobs.add(job)
+    response = client.get(f"/api/v1/jobs/{job.id}/download/avif")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["filename"] == "foto-avif.avif"
+    assert "outputs/" in body["url"]
+    assert body["url"].endswith("foto-avif.avif")
+
+
+def test_local_upload_flow(client: TestClient, app, settings: Settings) -> None:
+    created = _upload(client).json()
+    ticket_url = created["upload"]["url"]
+    response = client.post(
+        ticket_url,
+        files={"file": ("foto.jpg", PNG_BYTES, "image/jpeg")},
+    )
+    assert response.status_code == 204
+
+    job = client.get(f"/api/v1/jobs/{created['jobId']}")
+    assert job.status_code == 200
+    assert job.json()["status"] == "processing"
+    stored = Path(settings.local_storage_dir) / "uploads" / created["jobId"] / "original"
+    assert stored.read_bytes() == PNG_BYTES
+
+
+def test_local_upload_rejects_type_mismatch(client: TestClient) -> None:
+    created = _upload(client).json()
+    response = client.post(
+        created["upload"]["url"],
+        files={"file": ("foto.jpg", PNG_BYTES, "image/png")},
+    )
+    assert response.status_code == 415
+
+
+def test_local_file_route_serves_outputs(client: TestClient, app, settings: Settings) -> None:
+    job = succeeded_job()
+    app.state.container.jobs.add(job)
+    output = Path(settings.local_storage_dir) / "outputs" / str(job.id) / "avif"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(b"avif-bytes")
+
+    response = client.get(
+        f"/api/v1/dev/files/outputs/{job.id}/avif",
+        params={"filename": "foto-avif.avif"},
+    )
+    assert response.status_code == 200
+    assert response.content == b"avif-bytes"
+    assert response.headers["content-type"] == "image/avif"
+
+
+def test_local_file_route_blocks_traversal(client: TestClient) -> None:
+    response = client.get("/api/v1/dev/files/..%2F.env")
+    assert response.status_code in {404, 410}

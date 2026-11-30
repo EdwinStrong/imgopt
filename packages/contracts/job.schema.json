@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://img.edwinpacheco.me/contracts/job.schema.json",
+  "title": "imgopt job record",
+  "description": "The DynamoDB item written by the API and updated by the Rust worker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "PK",
+    "SK",
+    "status",
+    "progress",
+    "source",
+    "variants",
+    "createdAt",
+    "updatedAt",
+    "expiresAt",
+    "attempts"
+  ],
+  "properties": {
+    "PK": {
+      "type": "string",
+      "pattern": "^JOB#[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "SK": { "const": "META" },
+    "entity": { "const": "job" },
+    "status": {
+      "enum": ["pending_upload", "processing", "succeeded", "failed", "expired"]
+    },
+    "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "stage": {
+      "type": ["string", "null"],
+      "enum": [
+        "downloading",
+        "validating",
+        "resizing",
+        "encoding",
+        "uploading",
+        "finalizing",
+        "done",
+        null
+      ]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "filename", "contentType", "bytes"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^uploads/[0-9a-f-]{36}/original$" },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "contentType": {
+          "enum": ["image/jpeg", "image/png", "image/webp", "image/avif"]
+        },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 26214400 },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "format", "label", "bytes", "width", "height", "s3Key"],
+        "properties": {
+          "id": { "enum": ["optimized", "avif", "thumb", "webp"] },
+          "format": { "enum": ["jpeg", "png", "webp", "avif"] },
+          "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "bytes": { "type": "integer", "minimum": 1 },
+          "width": { "type": "integer", "minimum": 1 },
+          "height": { "type": "integer", "minimum": 1 },
+          "s3Key": { "type": "string", "pattern": "^outputs/[0-9a-f-]{36}/[a-z]+$" }
+        }
+      }
+    },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z_]{3,40}$" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "integer", "minimum": 1 },
+    "attempts": { "type": "integer", "minimum": 0 },
+    "processingStartedAt": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    }
+  }
+}
