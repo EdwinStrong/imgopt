@@ -13,6 +13,11 @@ output "deploy_role_prod" {
   value       = aws_iam_role.prod.arn
 }
 
+output "plan_role" {
+  description = "Read-only AWS role used by the pull-request plan workflow."
+  value       = aws_iam_role.plan.arn
+}
+
 output "oidc_provider_arn" {
   description = "GitHub OIDC provider ARN."
   value       = local.oidc_arn

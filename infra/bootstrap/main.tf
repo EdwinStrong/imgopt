@@ -103,6 +103,32 @@ data "aws_iam_policy_document" "assume_dev" {
   }
 }
 
+data "aws_iam_policy_document" "assume_plan" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [local.oidc_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values = [
+        "repo:${var.github_owner}/${var.github_repo}:pull_request",
+        "repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/main",
+      ]
+    }
+  }
+}
+
 data "aws_iam_policy_document" "assume_prod" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -192,9 +218,37 @@ resource "aws_iam_role" "dev" {
   assume_role_policy = data.aws_iam_policy_document.assume_dev.json
 }
 
+resource "aws_iam_role" "plan" {
+  name               = "${var.project_name}-plan"
+  assume_role_policy = data.aws_iam_policy_document.assume_plan.json
+}
+
 resource "aws_iam_role" "prod" {
   name               = "${var.project_name}-deploy-prod"
   assume_role_policy = data.aws_iam_policy_document.assume_prod.json
+}
+
+data "aws_iam_policy_document" "state_read" {
+  statement {
+    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [aws_s3_bucket.state.arn]
+  }
+
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.state.arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_state" {
+  name   = "${var.project_name}-plan-state"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.state_read.json
+}
+
+resource "aws_iam_role_policy_attachment" "plan_readonly" {
+  role       = aws_iam_role.plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
 
 resource "aws_iam_role_policy" "dev" {

@@ -21,7 +21,7 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_DEV }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_PLAN }}
           aws-region: us-east-1
 
       - uses: hashicorp/setup-terraform@v3

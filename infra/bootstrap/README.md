@@ -4,8 +4,9 @@ One-time, local-state Terraform. It creates:
 
 - the encrypted, versioned S3 bucket for remote state;
 - the GitHub OIDC provider (unless `create_oidc_provider = false`);
-- `imgopt-deploy-dev` (branch `main`) and `imgopt-deploy-prod`
-  (`production` environment) roles;
+- `imgopt-deploy-dev` (branch `main`), `imgopt-deploy-prod`
+  (`production` environment) and read-only `imgopt-plan` (`pull_request`)
+  roles;
 - the 5 USD AWS Budget.
 
 ```powershell
@@ -28,4 +29,5 @@ terraform init `
 ```
 
 The state bucket name is an output. Copy the dev/prod role ARNs into the
-repository variables `AWS_DEPLOY_ROLE_DEV` and `AWS_DEPLOY_ROLE_PROD`.
+repository variables `AWS_DEPLOY_ROLE_DEV`, `AWS_DEPLOY_ROLE_PROD` and
+`AWS_DEPLOY_ROLE_PLAN` (the read-only PR plan role).
