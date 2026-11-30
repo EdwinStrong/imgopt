@@ -51,7 +51,11 @@ router.responses = {
 
 
 def client_ip(request: Request) -> str | None:
-    """Read the viewer address set by CloudFront, never the raw socket by default."""
+    """Read the client address forwarded by Cloudflare/CloudFront."""
+
+    cloudflare = request.headers.get("cf-connecting-ip")
+    if cloudflare:
+        return cloudflare.strip() or None
 
     viewer = request.headers.get("cloudfront-viewer-address")
     if viewer:
