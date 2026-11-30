@@ -1,0 +1,14 @@
+{
+  "name": "imgopt",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.20.0",
+  "scripts": {
+    "dev": "pnpm --filter @imgopt/web dev",
+    "build": "pnpm --filter @imgopt/web build",
+    "preview": "pnpm --filter @imgopt/web preview",
+    "test": "pnpm --filter @imgopt/web test",
+    "check": "pnpm --filter @imgopt/web check",
+    "publish:web": "node scripts/deploy/publish.mjs"
+  }
+}

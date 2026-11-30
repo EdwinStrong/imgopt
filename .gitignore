@@ -1,0 +1,62 @@
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Secrets and generated keys (never commit)
+.secrets/
+*.pem
+!infra/modules/edge/keys/cloudfront_public.pem
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+coverage.xml
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Node / Astro
+node_modules/
+.astro/
+apps/web/dist/
+pnpm-store/
+.playwright/
+playwright-report/
+test-results/
+scripts/diagrams/sizes.json.tmp
+
+# Rust
+target/
+services/worker/target/
+*.profraw
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Local runtime data
+.local/
+tmp/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
