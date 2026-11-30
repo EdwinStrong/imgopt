@@ -1,0 +1,16 @@
+[package]
+name = "imgopt-adapters"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+aws-sdk-dynamodb.workspace = true
+aws-sdk-s3.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+imgopt-domain = { path = "../domain" }
