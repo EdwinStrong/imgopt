@@ -1,7 +1,7 @@
 # Phase 0 spikes
 
 Status: **not deployed**. The code and infrastructure are implemented, but the
-five AWS/Cloudflare spikes need real credentials and must be run before the first
+six AWS/Cloudflare spikes need real credentials and must be run before the first
 production release. The results belong in the linked ADRs.
 
 | Spike | Status | How to run | Fallback |
