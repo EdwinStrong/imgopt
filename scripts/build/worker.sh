@@ -8,7 +8,7 @@ out="$root/build"
 mkdir -p "$out"
 
 cd "$worker"
-cargo lambda build --release --arm64 --package imgopt-lambda
+cargo lambda build --release --arm64 --package imgopt-lambda --output-format zip
 
 zip_path="$(find target/lambda -name 'bootstrap.zip' -type f | head -n 1)"
 if [[ -z "${zip_path}" ]]; then
