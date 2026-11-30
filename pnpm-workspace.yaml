@@ -1,3 +1,6 @@
 packages:
   - apps/web
   - scripts/deploy
+minimumReleaseAgeExclude:
+  - '@aws-sdk/client-cloudfront@3.1181.0'
+  - '@aws-sdk/client-s3@3.1181.0'

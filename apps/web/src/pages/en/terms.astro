@@ -1,0 +1,11 @@
+---
+import LegalPage from "../../components/LegalPage.astro";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getDictionary } from "../../i18n";
+
+const t = getDictionary("en");
+---
+
+<BaseLayout lang="en" title={t.meta.termsTitle} description={t.meta.termsDescription}>
+  <LegalPage lang="en" kind="terms" />
+</BaseLayout>
