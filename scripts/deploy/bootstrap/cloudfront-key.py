@@ -15,7 +15,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 PRIVATE = ROOT / ".secrets" / "cloudfront_private_key.pem"
 PUBLIC = ROOT / "infra" / "modules" / "edge" / "keys" / "cloudfront_public.pem"
 
@@ -46,7 +46,7 @@ def main() -> None:
 
     print(f"Wrote {PRIVATE} (keep it secret)")
     print(f"Wrote {PUBLIC} (commit it)")
-    print("Upload the private key with scripts/bootstrap/upload-secrets.ps1")
+    print("Upload the private key with scripts/deploy/bootstrap/upload-secrets.ps1")
 
 
 if __name__ == "__main__":

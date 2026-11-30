@@ -85,15 +85,20 @@ def build_container(settings: Settings) -> Container:
             region=settings.aws_region,
             clock=clock,
             endpoint_url=settings.aws_endpoint_url,
+            public_endpoint_url=settings.s3_public_endpoint,
             max_bytes=settings.max_upload_bytes,
         )
         signer = CloudFrontSignedUrls(
-            domain=settings.cloudfront_domain,
+            base_url=settings.cloudfront_base_url or f"https://{settings.cloudfront_domain}",
             key_pair_id=settings.cloudfront_key_pair_id,
             private_key_provider=lambda: secrets.get(settings.cloudfront_key_param),
         )
-        captcha = TurnstileVerifier(
-            secret_provider=lambda: secrets.get(settings.turnstile_secret_param),
+        captcha = (
+            FakeCaptchaVerifier()
+            if settings.captcha_mode == "fake"
+            else TurnstileVerifier(
+                secret_provider=lambda: secrets.get(settings.turnstile_secret_param),
+            )
         )
         rate_limiter = DynamoRateLimiter(
             table_name=settings.jobs_table,

@@ -1,4 +1,4 @@
-import { PUBLIC_TURNSTILE_SITE_KEY } from "astro:env/client";
+import { PUBLIC_TURNSTILE_DISABLED, PUBLIC_TURNSTILE_SITE_KEY } from "astro:env/client";
 import {
   useCallback,
   useEffect,
@@ -27,6 +27,8 @@ type ConfigResponse = components["schemas"]["ConfigResponse"];
 const JOB_KEY = "imgopt.jobId";
 const DEFAULT_ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
+const TURNSTILE_DISABLED = PUBLIC_TURNSTILE_DISABLED === "true";
+const LOCAL_TURNSTILE_TOKEN = "local-development-token";
 
 interface Props {
   lang: Lang;
@@ -138,6 +140,11 @@ export default function OptimizerApp({ lang }: Props) {
   }, [state.phase]);
 
   useEffect(() => {
+    if (TURNSTILE_DISABLED) {
+      setToken(LOCAL_TURNSTILE_TOKEN);
+      setTurnstileError(false);
+      return;
+    }
     if (!state.file) return;
     const host = widgetHostRef.current;
     if (!host) return;
@@ -178,7 +185,7 @@ export default function OptimizerApp({ lang }: Props) {
   }, [state.file, lang]);
 
   const resetWidget = useCallback(() => {
-    setToken(null);
+    setToken(TURNSTILE_DISABLED ? LOCAL_TURNSTILE_TOKEN : null);
     if (widgetIdRef.current && window.turnstile) {
       window.turnstile.reset(widgetIdRef.current);
     }
@@ -231,7 +238,7 @@ export default function OptimizerApp({ lang }: Props) {
       return;
     }
 
-    setToken(null);
+    setToken(TURNSTILE_DISABLED ? LOCAL_TURNSTILE_TOKEN : null);
     setTurnstileError(false);
     dispatch({
       type: "file_selected",
@@ -484,7 +491,9 @@ export default function OptimizerApp({ lang }: Props) {
 
           <div
             ref={widgetHostRef}
-            className={state.file ? "overflow-hidden rounded-xl" : "hidden"}
+            className={
+              state.file && !TURNSTILE_DISABLED ? "overflow-hidden rounded-xl" : "hidden"
+            }
           />
 
           {turnstileError ? (

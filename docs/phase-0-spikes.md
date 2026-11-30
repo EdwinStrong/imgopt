@@ -21,12 +21,28 @@ fails, the upload flow fails before any Lambda code runs. The second risk is the
 AVIF encoder's CPU time on a 12 MP image; the Lambda timeout is 120 s and the
 pipeline budget is 90 s.
 
-## Local benchmark recorded on 2026-11-30
+## Local Docker coverage recorded on 2026-11-30
 
-Windows x86_64 release build, not Lambda arm64: 1200×800 JPEG (41,416 B) →
-optimized JPEG 31,025 B, AVIF 6,723 B, 480 px JPEG thumbnail 8,402 B. The CLI run
-took ~0.8 s. This is only a smoke test; the arm64 Lambda measurement is still
-required.
+The Docker stack in [`local-cloud.md`](local-cloud.md) runs the real API, the real
+Rust worker as a Floci Lambda, S3 → SQS delivery, the DynamoDB state machine, the
+real `router.js`/`files.js` and RSA-SHA1 signed URL validation. It does **not**
+replace the spikes above: it cannot validate OAC, the CloudFront Functions
+runtime, Cloudflare, arm64 cold starts or real AWS limits.
+
+## Local Docker benchmark recorded on 2026-11-30
+
+Warm Rust worker as a Floci `provided.al2023` Lambda, Linux `x86_64` musl,
+2048 MB, in Docker Desktop on Windows:
+
+| Input | Optimized JPEG/PNG | AVIF | 480 px thumbnail | Processing |
+|---|---|---|---|---|
+| 1200×800 JPEG, 41,416 B | 31,025 B | 6,723 B | 8,402 B | ~0.8 s (CLI) |
+| 4000×3000 JPEG, 532,154 B | 448,746 B | 110,885 B | 29,705 B | ~12.0 s |
+
+The 12 MP job took 14.1 s end to end including the presigned upload (0.49 s) and
+one-second polling. Decoding and validation took 11.8 s; encoding, S3 writes and
+the DynamoDB update took 0.2 s. This is a local x86_64 approximation, not the
+arm64 Lambda benchmark. The phase 0 spike is still required.
 
 ## Recording results
 

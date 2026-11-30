@@ -1,0 +1,4 @@
+# Local-only values. The provider always points at Floci on localhost:4566.
+project_name = "imgopt"
+environment  = "local"
+aws_region   = "us-east-1"

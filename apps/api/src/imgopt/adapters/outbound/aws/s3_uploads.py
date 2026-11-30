@@ -16,12 +16,19 @@ class S3Uploads:
         region: str,
         clock: Clock,
         endpoint_url: str | None = None,
+        public_endpoint_url: str | None = None,
         max_bytes: int = 25 * 1024 * 1024,
     ) -> None:
         self._bucket = bucket
         self._clock = clock
         self._max_bytes = max_bytes
-        self._client = boto3.client("s3", region_name=region, endpoint_url=endpoint_url)
+        # Presigning is done client-side, so the browser-facing endpoint has to
+        # be part of the signed request. The API itself never calls S3 here.
+        self._presign_client = boto3.client(
+            "s3",
+            region_name=region,
+            endpoint_url=public_endpoint_url or endpoint_url,
+        )
 
     def create_upload_ticket(
         self,
@@ -33,7 +40,7 @@ class S3Uploads:
     ) -> UploadTicket:
         del size
         key = f"uploads/{job_id}/original"
-        presigned = self._client.generate_presigned_post(
+        presigned = self._presign_client.generate_presigned_post(
             Bucket=self._bucket,
             Key=key,
             Fields={

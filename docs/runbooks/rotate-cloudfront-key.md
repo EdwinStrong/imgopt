@@ -4,14 +4,14 @@
 
    ```bash
    mv .secrets/cloudfront_private_key.pem .secrets/cloudfront_private_key.old.pem
-   uv run --project apps/api python scripts/bootstrap/cloudfront-key.py
+   uv run --project apps/api python scripts/deploy/bootstrap/cloudfront-key.py
    ```
 
 2. Store the new private key in SSM before applying Terraform:
 
    ```powershell
    . .\scripts\dev\load-env.ps1
-   .\scripts\bootstrap\upload-secrets.ps1 -Environment prod
+   .\scripts\deploy\bootstrap\upload-secrets.ps1 -Environment prod
    ```
 
 3. Apply the environment. Terraform creates a new `aws_cloudfront_public_key`

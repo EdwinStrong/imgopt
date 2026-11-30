@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +15,7 @@ class Settings(BaseSettings):
         env_file=(".env", "../../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_profile: Literal["local", "aws"] = "local"
@@ -26,9 +27,15 @@ class Settings(BaseSettings):
     outputs_bucket: str = "imgopt-outputs-dev"
 
     cloudfront_domain: str = "img.edwinpacheco.me"
+    cloudfront_base_url: str | None = None
     cloudfront_key_pair_id: str = ""
     cloudfront_key_param: str = "/imgopt/dev/cloudfront/private_key"
     turnstile_secret_param: str = "/imgopt/dev/turnstile/secret"
+    s3_public_endpoint: str | None = None
+    captcha_mode: Literal["turnstile", "fake"] = Field(
+        default="turnstile",
+        validation_alias=AliasChoices("IMGOPT_CAPTCHA_MODE", "IMGOPT_CAPTCHA"),
+    )
 
     public_base_url: str = "http://localhost:8000"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:4321"])

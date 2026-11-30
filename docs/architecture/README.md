@@ -9,6 +9,7 @@ never edited by hand.
 | `imgopt-aws.png` | 2x render used in the README |
 | `imgopt-home.png` | final landing page screenshot used in the README |
 | `imgopt-software.md` | C4-style software view and sanitized directory tree |
+| `local-stack.md` | local Docker topology, request sequence, resource inventory and runbook |
 
 ## Regenerate
 

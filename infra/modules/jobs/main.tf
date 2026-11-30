@@ -86,13 +86,15 @@ resource "aws_sqs_queue_policy" "jobs" {
 }
 
 resource "aws_s3_bucket" "uploads" {
-  bucket = local.uploads_bucket
-  tags   = local.common_tags
+  bucket        = local.uploads_bucket
+  force_destroy = var.force_destroy
+  tags          = local.common_tags
 }
 
 resource "aws_s3_bucket" "outputs" {
-  bucket = local.outputs_bucket
-  tags   = local.common_tags
+  bucket        = local.outputs_bucket
+  force_destroy = var.force_destroy
+  tags          = local.common_tags
 }
 
 resource "aws_s3_bucket_public_access_block" "uploads" {

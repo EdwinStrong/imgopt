@@ -15,3 +15,4 @@ superseded records keep their number and link forward.
 | [0008](0008-polling-instead-of-websockets.md) | Polling instead of WebSockets |
 | [0009](0009-framework-free-application-layer.md) | Framework-free application layer |
 | [0010](0010-single-cloudfront-distribution-tradeoffs.md) | One CloudFront distribution and its trade-offs |
+| [0011](0011-local-aws-emulator-and-edge-test-double.md) | Floci and a Node edge test double for local development |
