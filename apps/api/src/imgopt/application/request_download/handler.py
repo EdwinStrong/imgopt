@@ -59,7 +59,6 @@ class RequestDownloadHandler:
         filename = download_filename(job.source.filename, variant)
         url = self._signer.sign(
             key=variant.s3_key,
-            filename=filename,
             expires_at=expires_at,
         )
         return DownloadTicket(

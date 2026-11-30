@@ -24,11 +24,10 @@ def test_signed_url_has_policy_and_disposition() -> None:
 
     url = signer.sign(
         key="outputs/job-id/avif",
-        filename="foto-avif.avif",
         expires_at=FIXED_NOW + timedelta(minutes=10),
     )
 
     assert url.startswith("https://cdn.test/files/outputs/job-id/avif?Policy=")
     assert "&Signature=" in url
     assert "&Key-Pair-Id=K123" in url
-    assert "response-content-disposition=attachment%3B%20filename%3D%22foto-avif.avif%22" in url
+    assert "response-content-disposition" not in url

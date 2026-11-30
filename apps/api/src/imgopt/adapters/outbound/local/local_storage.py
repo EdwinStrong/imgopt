@@ -53,7 +53,6 @@ class LocalUrlSigner:
     def __init__(self, *, base_url: str) -> None:
         self._base_url = base_url.rstrip("/")
 
-    def sign(self, *, key: str, filename: str, expires_at: datetime) -> str:
+    def sign(self, *, key: str, expires_at: datetime) -> str:
         del expires_at
-        suffix = f"?filename={quote(filename, safe='')}"
-        return f"{self._base_url}/api/v1/dev/files/{quote(key, safe='/')}{suffix}"
+        return f"{self._base_url}/api/v1/dev/files/{quote(key, safe='/')}"

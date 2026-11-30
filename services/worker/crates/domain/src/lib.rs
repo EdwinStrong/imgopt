@@ -272,6 +272,33 @@ pub fn output_key(job_id: Uuid, variant: VariantId) -> String {
     format!("outputs/{job_id}/{}", variant.as_str())
 }
 
+/// ASCII-safe attachment name used as S3 Content-Disposition metadata.
+pub fn download_filename(source_filename: &str, variant: VariantId, format: &str) -> String {
+    let stem = source_filename
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(source_filename);
+    let mut safe = String::with_capacity(stem.len());
+    for character in stem.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+            safe.push(character);
+        } else {
+            safe.push('-');
+        }
+    }
+    let safe = safe.trim_matches(['.', '-', '_']);
+    let stem = if safe.is_empty() {
+        "image"
+    } else {
+        &safe[..safe.len().min(80)]
+    };
+    let extension = match format {
+        "jpeg" => "jpg",
+        other => other,
+    };
+    format!("{stem}-{}.{extension}", variant.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,5 +340,17 @@ mod tests {
             assert_eq!(ContentType::from_mime(value.mime()), Some(value));
         }
         assert_eq!(ContentType::from_mime("image/gif"), None);
+    }
+
+    #[test]
+    fn download_names_are_ascii_safe() {
+        assert_eq!(
+            download_filename("foto.jpg", VariantId::Avif, "avif"),
+            "foto-avif.avif"
+        );
+        assert_eq!(
+            download_filename("../../mi foto.png", VariantId::Optimized, "png"),
+            "mi-foto-optimized.png"
+        );
     }
 }

@@ -41,9 +41,9 @@ class RecordingSigner:
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
 
-    def sign(self, *, key: str, filename: str, expires_at):
-        self.calls.append({"key": key, "filename": filename, "expires_at": expires_at})
-        return f"https://cdn.test/{key}?filename={filename}"
+    def sign(self, *, key: str, expires_at):
+        self.calls.append({"key": key, "expires_at": expires_at})
+        return f"https://cdn.test/{key}"
 
 
 def build_handler(
@@ -149,7 +149,7 @@ def test_request_download_signs_existing_variant() -> None:
     ticket = handler.handle(RequestDownloadQuery(job_id=job.id, variant="avif"))
 
     assert ticket.filename == "foto-avif.avif"
-    assert ticket.url.startswith("https://cdn.test/outputs/")
+    assert ticket.url == f"https://cdn.test/outputs/{job.id}/avif"
     assert signer.calls[0]["key"] == f"outputs/{job.id}/avif"
 
 

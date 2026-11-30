@@ -147,7 +147,7 @@ def test_download_succeeded_job(client: TestClient, app) -> None:
     body = response.json()
     assert body["filename"] == "foto-avif.avif"
     assert "outputs/" in body["url"]
-    assert body["url"].endswith("foto-avif.avif")
+    assert body["url"].endswith("/avif")
 
 
 def test_local_upload_flow(client: TestClient, app, settings: Settings) -> None:
