@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars and fill the Cloudflare ids.
+aws_region            = "us-east-1"
+environment           = "prod"
+domain_name           = "img.edwinpacheco.me"
+zone_name             = "edwinpacheco.me"
+cloudflare_account_id = "00000000000000000000000000000000"
+cloudflare_zone_id    = "00000000000000000000000000000000"
+alert_email           = "you@example.com"
