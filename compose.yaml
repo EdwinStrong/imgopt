@@ -1,0 +1,135 @@
+name: imgopt-local
+
+services:
+  floci:
+    image: floci/floci:2.6.0@sha256:8e4febf54c41f18b68d7970e81143fea68ed5f50c54688fae0f23a122587a7b5
+    container_name: imgopt-floci
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      FLOCI_HOSTNAME: floci
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+      FLOCI_SERVICES_DOCKER_NETWORK: imgopt-local
+      FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: imgopt-local
+      FLOCI_AUTH_VALIDATE_SIGNATURES: "true"
+      FLOCI_SECURITY_EXTRA_CORS_ALLOWED_ORIGINS: "http://localhost:8080"
+      FLOCI_SECURITY_EXTRA_CORS_ALLOWED_HEADERS: "content-type,x-amz-content-sha256,x-requested-with"
+      FLOCI_SERVICES_IAM_SEED_DEPLOYER_PRINCIPAL: "true"
+      FLOCI_SERVICES_IAM_SEED_DEPLOYER_ACCESS_KEY_ID: floci
+      FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "false"
+      FLOCI_SERVICES_LAMBDA_EPHEMERAL: "false"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./.local/floci:/app/data
+    networks:
+      - imgopt-local
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/local/api/Dockerfile
+    container_name: imgopt-api
+    environment:
+      AWS_ACCESS_KEY_ID: floci
+      AWS_SECRET_ACCESS_KEY: floci
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      IMGOPT_APP_PROFILE: aws
+      IMGOPT_AWS_ENDPOINT_URL: http://floci:4566
+      IMGOPT_S3_PUBLIC_ENDPOINT: http://localhost:4566
+      IMGOPT_CLOUDFRONT_BASE_URL: http://localhost:8080
+      IMGOPT_CLOUDFRONT_KEY_PAIR_ID: K-LOCAL
+      IMGOPT_CLOUDFRONT_KEY_PARAM: /imgopt/local/cloudfront/private_key
+      IMGOPT_TURNSTILE_SECRET_PARAM: /imgopt/local/turnstile/secret
+      IMGOPT_CAPTCHA: fake
+      IMGOPT_JOBS_TABLE: imgopt-jobs-local
+      IMGOPT_UPLOADS_BUCKET: imgopt-uploads-local
+      IMGOPT_OUTPUTS_BUCKET: imgopt-outputs-local
+      IMGOPT_PUBLIC_BASE_URL: http://localhost:8080
+      IMGOPT_CORS_ORIGINS: '["http://localhost:8080"]'
+      IMGOPT_RATE_LIMIT_PER_HOUR: "100"
+      IMGOPT_LOG_LEVEL: INFO
+    depends_on:
+      - floci
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - imgopt-local
+
+  edge:
+    build:
+      context: .
+      dockerfile: docker/local/edge/Dockerfile
+    container_name: imgopt-edge
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      EDGE_API_URL: http://api:8000
+      EDGE_S3_URL: http://floci:4566
+      EDGE_OUTPUTS_BUCKET: imgopt-outputs-local
+      EDGE_SITE_BUCKET: imgopt-site-local
+      EDGE_SITE_MODE: filesystem
+      EDGE_SITE_DIR: /site
+      EDGE_CLOUDFRONT_BASE_URL: http://localhost:8080
+      EDGE_KEY_PAIR_ID: K-LOCAL
+      EDGE_PUBLIC_KEY_PATH: /keys/public.pem
+    volumes:
+      - ./apps/web/dist:/site:ro
+      - ./.local/keys:/keys:ro
+    depends_on:
+      - api
+      - floci
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8080/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      - imgopt-local
+
+  provision:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: docker/local/provision/Dockerfile
+    container_name: imgopt-provision
+    environment:
+      FLOCI_ENDPOINT: http://floci:4566
+      AWS_ACCESS_KEY_ID: floci
+      AWS_SECRET_ACCESS_KEY: floci
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      WORKER_ZIP: /build/worker.zip
+      SITE_DIR: /site
+      KEYS_DIR: /keys
+      STATE_DIR: /state
+    volumes:
+      - ./.local:/state
+      - ./.local/keys:/keys
+      - ./build:/build:ro
+      - ./apps/web/dist:/site:ro
+    depends_on:
+      - floci
+    networks:
+      - imgopt-local
+
+networks:
+  imgopt-local:
+    name: imgopt-local

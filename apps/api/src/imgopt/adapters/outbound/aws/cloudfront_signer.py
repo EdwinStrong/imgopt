@@ -21,11 +21,11 @@ class CloudFrontSignedUrls:
     def __init__(
         self,
         *,
-        domain: str,
+        base_url: str,
         key_pair_id: str,
         private_key_provider: Callable[[], str],
     ) -> None:
-        self._domain = domain.removeprefix("https://").removeprefix("http://").rstrip("/")
+        self._base_url = self._normalise_base_url(base_url)
         self._key_pair_id = key_pair_id
         self._private_key_provider = private_key_provider
         self._signer: CloudFrontSigner | None = None
@@ -42,13 +42,23 @@ class CloudFrontSignedUrls:
                 raise ValueError("The CloudFront key must be an RSA private key.")
 
             def rsa_signer(message: bytes) -> bytes:
+                # CloudFront signed URLs use RSA-SHA1 by protocol, not as a
+                # general-purpose collision-resistant hash.
+                # nosemgrep
                 return private_key.sign(message, padding.PKCS1v15(), hashes.SHA1())
 
             self._signer = CloudFrontSigner(self._key_pair_id, rsa_signer)
             return self._signer
 
+    @staticmethod
+    def _normalise_base_url(base_url: str) -> str:
+        base = base_url.rstrip("/")
+        if "://" not in base:
+            base = f"https://{base}"
+        return base
+
     def sign(self, *, key: str, expires_at: datetime) -> str:
-        resource = f"https://{self._domain}/files/{quote(key, safe='/')}"
+        resource = f"{self._base_url}/files/{quote(key, safe='/')}"
         policy = {
             "Statement": [
                 {

@@ -24,7 +24,7 @@ key.
 2. **Generate the CloudFront signing key**
 
    ```powershell
-   uv run --project apps/api python scripts/bootstrap/cloudfront-key.py
+   uv run --project apps/api python scripts/deploy/bootstrap/cloudfront-key.py
    ```
 
    The public pem is committed; the private key is written to `.secrets/`.
@@ -32,7 +32,7 @@ key.
 
    ```powershell
    . .\scripts\dev\load-env.ps1
-   .\scripts\bootstrap\upload-secrets.ps1 -Environment dev
+   .\scripts\deploy\bootstrap\upload-secrets.ps1 -Environment dev
    ```
 
 3. **Build artifacts**
@@ -93,6 +93,50 @@ before applying if the zone already has one.
 
 `manage_zone_settings` defaults to `false` because the Cloudflare zone is shared
 with the portfolio. The individual SSL/TLS settings can be opted in per zone.
+
+## Local Terraform (Floci)
+
+`infra/local` applies the `jobs`, `keys` and `worker` modules against Floci on
+`http://localhost:4566`. It uses the AWS provider `~> 5.100` on purpose: provider
+6.23+ reads S3 bucket tags through S3 Control, which Floci cannot address because
+the SDK adds the account ID as a host label.
+
+Terraform 1.10+ must be on `PATH` (`winget install --id Hashicorp.Terraform -e`
+on Windows, `brew install terraform` on macOS). Floci must be running, and
+`build/worker.zip` and `.local/keys/public.pem` must exist. `up.ps1` creates both,
+or on a clean state:
+
+```powershell
+docker compose up -d floci
+.\scripts\local\build-worker.ps1
+docker compose --profile tools run --rm --build provision --keys-only
+```
+
+`--keys-only` writes only `.local/keys/`; it does not create AWS resources. Then:
+
+```powershell
+terraform -chdir=infra/local init
+terraform -chdir=infra/local apply -auto-approve
+terraform -chdir=infra/local plan -detailed-exitcode   # 0 means no changes
+terraform -chdir=infra/local destroy -auto-approve
+```
+
+The local module sets `force_destroy = true` on the uploads and outputs buckets,
+so `destroy` removes their objects. Production environments keep the default
+`false`.
+
+The local stack is separate from `envs/dev` and `envs/prod`: no remote state, no
+Cloudflare provider, no ACM and no DNS. The request flow and resource inventory
+are in [`docs/architecture/local-stack.md`](../docs/architecture/local-stack.md).
+
+For a smoke test that does not collide with the resources created by
+`scripts/local/provision.py`, pass a different environment name:
+
+```powershell
+terraform -chdir=infra/local apply -auto-approve -var environment=tf
+terraform -chdir=infra/local plan -detailed-exitcode -var environment=tf
+terraform -chdir=infra/local destroy -auto-approve -var environment=tf
+```
 
 ## What is intentionally absent
 

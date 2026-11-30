@@ -3,7 +3,7 @@
 #
 # Usage:
 #   . .\scripts\dev\load-env.ps1
-#   .\scripts\bootstrap\upload-secrets.ps1 -Environment dev
+#   .\scripts\deploy\bootstrap\upload-secrets.ps1 -Environment dev
 
 param(
   [ValidateSet("dev", "prod")]
@@ -12,12 +12,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
 $key = Join-Path $root ".secrets\cloudfront_private_key.pem"
 $name = "/imgopt/$Environment/cloudfront/private_key"
 
 if (-not (Test-Path $key)) {
-  throw "Missing $key. Run: uv run --project apps/api python scripts/bootstrap/cloudfront-key.py"
+  throw "Missing $key. Run: uv run --project apps/api python scripts/deploy/bootstrap/cloudfront-key.py"
 }
 
 aws ssm put-parameter `

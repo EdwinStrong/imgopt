@@ -126,3 +126,25 @@ def test_presigned_post_policy(aws_credentials: None) -> None:
         if isinstance(condition, list) and condition[0] == "content-length-range"
     ]
     assert ranges == [["content-length-range", 1, 25 * 1024 * 1024]]
+
+
+def test_presigned_post_uses_public_endpoint(aws_credentials: None) -> None:
+    with mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="imgopt-uploads-test")
+        uploads = S3Uploads(
+            bucket="imgopt-uploads-test",
+            region="us-east-1",
+            clock=Clock(),
+            endpoint_url="http://floci:4566",
+            public_endpoint_url="http://localhost:4566",
+        )
+        ticket = uploads.create_upload_ticket(
+            job_id=pending_job().id,
+            content_type=ContentType.JPEG,
+            size=4_821_337,
+            expires_in=600,
+        )
+
+    assert ticket.url.startswith("http://localhost:4566/imgopt-uploads-test")
+    assert ticket.fields["Content-Type"] == "image/jpeg"

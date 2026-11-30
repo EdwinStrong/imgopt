@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.local.example
 
 # Secrets and generated keys (never commit)
 .secrets/
@@ -38,6 +39,7 @@ services/worker/target/
 **/.terraform/*
 *.tfstate
 *.tfstate.*
+terraform.tfstate.d/
 *.tfplan
 crash.log
 crash.*.log

@@ -8,6 +8,7 @@
     "build": "pnpm --filter @imgopt/web build",
     "preview": "pnpm --filter @imgopt/web preview",
     "test": "pnpm --filter @imgopt/web test",
+    "test:edge": "node --test docker/local/edge/*.test.mjs",
     "check": "pnpm --filter @imgopt/web check",
     "publish:web": "node scripts/deploy/publish.mjs"
   }

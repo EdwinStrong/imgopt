@@ -83,7 +83,7 @@ resource "aws_lambda_function" "worker" {
   role             = aws_iam_role.worker.arn
   runtime          = "provided.al2023"
   handler          = "bootstrap"
-  architectures    = ["arm64"]
+  architectures    = [var.architecture]
   filename         = var.artifact_path
   source_code_hash = filebase64sha256(var.artifact_path)
   memory_size      = 3008
@@ -95,15 +95,18 @@ resource "aws_lambda_function" "worker" {
   tags                           = local.tags
 
   environment {
-    variables = {
-      JOBS_TABLE       = var.jobs_table_name
-      UPLOADS_BUCKET   = var.uploads_bucket_name
-      OUTPUTS_BUCKET   = var.outputs_bucket_name
-      MAX_UPLOAD_BYTES = tostring(var.max_upload_bytes)
-      MAX_PIXELS       = tostring(var.max_pixels)
-      MAX_SIDE         = tostring(var.max_side)
-      RUST_LOG         = "info"
-    }
+    variables = merge(
+      {
+        JOBS_TABLE       = var.jobs_table_name
+        UPLOADS_BUCKET   = var.uploads_bucket_name
+        OUTPUTS_BUCKET   = var.outputs_bucket_name
+        MAX_UPLOAD_BYTES = tostring(var.max_upload_bytes)
+        MAX_PIXELS       = tostring(var.max_pixels)
+        MAX_SIDE         = tostring(var.max_side)
+        RUST_LOG         = "info"
+      },
+      var.extra_environment,
+    )
   }
 
   logging_config {

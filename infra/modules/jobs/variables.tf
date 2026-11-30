@@ -15,3 +15,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "force_destroy" {
+  description = "Delete bucket objects when the bucket is destroyed. Only enable this for disposable environments."
+  type        = bool
+  default     = false
+}

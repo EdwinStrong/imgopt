@@ -9,7 +9,7 @@ must be stored in SSM at `/imgopt/<env>/cloudfront/private_key`. Generate or
 rotate it with:
 
 ```bash
-uv run --project apps/api python scripts/bootstrap/cloudfront-key.py
+uv run --project apps/api python scripts/deploy/bootstrap/cloudfront-key.py
 ```
 
 Never commit the private key or paste it into Terraform variables. Rotate it with

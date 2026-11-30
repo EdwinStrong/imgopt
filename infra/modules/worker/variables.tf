@@ -14,6 +14,23 @@ variable "artifact_path" {
   type = string
 }
 
+variable "architecture" {
+  description = "Lambda instruction set architecture."
+  type        = string
+  default     = "arm64"
+
+  validation {
+    condition     = contains(["arm64", "x86_64"], var.architecture)
+    error_message = "architecture must be arm64 or x86_64."
+  }
+}
+
+variable "extra_environment" {
+  description = "Additional Lambda environment variables, merged last."
+  type        = map(string)
+  default     = {}
+}
+
 variable "jobs_table_name" {
   type = string
 }

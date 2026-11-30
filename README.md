@@ -77,9 +77,9 @@ pnpm dev
 ```
 
 Open `http://localhost:4321/es/`. The `local` API profile uses in-memory jobs and
-disk storage; an upload reaches `processing`. The real image pipeline is the Rust
-worker, so the full success flow needs a dev deployment (or a local SQS/S3 setup).
-You can exercise the imaging pipeline directly:
+disk storage; an upload reaches `processing` because the in-process profile does
+not run the Rust worker. Use the Docker stack below for the complete flow, or a
+dev deployment. You can also exercise the imaging pipeline directly:
 
 ```bash
 cd services/worker
@@ -88,6 +88,25 @@ cargo run --release -p imgopt-cli -- process --input photo.jpg --out /tmp/imgopt
 
 The local browser flow uses Cloudflare's official always-pass Turnstile test
 keys from `.env.example`.
+
+## Full local stack with Docker
+
+The two-terminal setup above stops at `processing` because it does not run the
+Rust worker. `compose.yaml` runs the whole flow without AWS: Floci emulates S3,
+SQS, DynamoDB, SSM and Lambda, a Node edge executes the real CloudFront
+functions and validates signed URLs, and the Rust worker runs as a real
+`provided.al2023` Lambda.
+
+```powershell
+Copy-Item .env.local.example .env.local
+.\scripts\local\up.ps1
+```
+
+Open `http://localhost:8080`. The first run builds the web app, the worker and
+the API image, so it takes longer. See
+[`docs/architecture/local-stack.md`](docs/architecture/local-stack.md) for the
+topology diagram and resource map, and [`docs/local-cloud.md`](docs/local-cloud.md)
+for commands, tests, troubleshooting and fidelity limits.
 
 ## API
 
