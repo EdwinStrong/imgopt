@@ -1,0 +1,23 @@
+{
+  "$comment": "Shared enums for the Python API, Rust worker and TypeScript client. Regenerate OpenAPI after editing.",
+  "jobStatus": ["pending_upload", "processing", "succeeded", "failed", "expired"],
+  "jobStage": [
+    "downloading",
+    "validating",
+    "resizing",
+    "encoding",
+    "uploading",
+    "finalizing",
+    "done"
+  ],
+  "variantId": ["optimized", "avif", "thumb", "webp"],
+  "contentType": ["image/jpeg", "image/png", "image/webp", "image/avif"],
+  "tool": ["optimize"],
+  "limits": {
+    "maxUploadBytes": 26214400,
+    "maxPixels": 40000000,
+    "maxSide": 12000,
+    "maxFiles": 1,
+    "retentionHours": 24
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "PK": "JOB#7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11",
+  "SK": "META",
+  "entity": "job",
+  "status": "succeeded",
+  "progress": 100,
+  "stage": "done",
+  "source": {
+    "key": "uploads/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/original",
+    "filename": "foto.jpg",
+    "contentType": "image/jpeg",
+    "bytes": 4821337,
+    "width": 4032,
+    "height": 3024
+  },
+  "variants": [
+    {
+      "id": "optimized",
+      "format": "jpeg",
+      "label": "JPEG optimized",
+      "bytes": 1422331,
+      "width": 4032,
+      "height": 3024,
+      "s3Key": "outputs/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/optimized"
+    },
+    {
+      "id": "avif",
+      "format": "avif",
+      "label": "AVIF",
+      "bytes": 612004,
+      "width": 4032,
+      "height": 3024,
+      "s3Key": "outputs/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/avif"
+    },
+    {
+      "id": "thumb",
+      "format": "webp",
+      "label": "480 px thumbnail",
+      "bytes": 24110,
+      "width": 480,
+      "height": 360,
+      "s3Key": "outputs/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/thumb"
+    }
+  ],
+  "createdAt": "2026-11-29T17:59:41Z",
+  "updatedAt": "2026-11-29T17:59:58Z",
+  "expiresAt": 1796051200,
+  "attempts": 1,
+  "processingStartedAt": "2026-11-29T17:59:42Z"
+}

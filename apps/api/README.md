@@ -1,0 +1,53 @@
+# imgopt API
+
+FastAPI application packaged for AWS Lambda Web Adapter. The core is hexagonal:
+`domain` and `application` never import FastAPI, boto3 or httpx.
+
+## Layout
+
+```text
+main.py                 local uvicorn entry point
+run.sh                  Lambda Web Adapter entry point
+src/imgopt/
+  domain/               Job, values, errors, repository port
+  application/          ports + create_upload / get_job / request_download
+  adapters/inbound/http FastAPI router, schemas, mappers, problem+json
+  adapters/outbound/aws DynamoDB, S3, CloudFront, SSM, Turnstile
+  adapters/outbound/local in-memory fakes for tests and local dev
+  bootstrap.py          composition root
+tests/                  domain, application, adapters, contract
+```
+
+## Commands
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check .
+uv run lint-imports
+uv run pytest --cov=imgopt.domain --cov=imgopt.application
+```
+
+Generate the committed OpenAPI contract:
+
+```bash
+uv run python scripts/export_openapi.py
+```
+
+## Profiles
+
+- `IMGOPT_APP_PROFILE=local` uses in-memory jobs and disk storage. Uploads go to
+  `POST /api/v1/dev/uploads/{jobId}` and outputs are served from
+  `GET /api/v1/dev/files/{key}`. This profile exists for UI work; the image
+  pipeline still runs in the Rust worker.
+- `IMGOPT_APP_PROFILE=aws` uses DynamoDB, S3, SSM and CloudFront signed URLs.
+
+Secrets are read from SSM at runtime. They are never placed in environment
+variables, logs or the container image.
+
+## API
+
+Base path `/api/v1`: `POST /uploads`, `GET /jobs/{id}`,
+`GET /jobs/{id}/download/{variant}`, `GET /config`, `GET /healthz`.
+Errors are RFC 9457 `application/problem+json`. The API does not use `403` or
+`404` for business errors so CloudFront's custom error page cannot mask them.

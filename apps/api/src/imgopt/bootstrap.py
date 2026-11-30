@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from imgopt.adapters.outbound.aws.cloudfront_signer import CloudFrontSignedUrls
+from imgopt.adapters.outbound.aws.dynamodb_jobs import DynamoJobRepository
+from imgopt.adapters.outbound.aws.rate_limiter import DynamoRateLimiter
+from imgopt.adapters.outbound.aws.s3_uploads import S3Uploads
+from imgopt.adapters.outbound.aws.ssm import SsmParameterStore
+from imgopt.adapters.outbound.aws.turnstile import TurnstileVerifier
+from imgopt.adapters.outbound.local.fake_captcha import FakeCaptchaVerifier
+from imgopt.adapters.outbound.local.fake_rate_limiter import InMemoryRateLimiter
+from imgopt.adapters.outbound.local.in_memory_jobs import InMemoryJobRepository
+from imgopt.adapters.outbound.local.local_storage import LocalObjectStorage, LocalUrlSigner
+from imgopt.adapters.outbound.system import SystemClock, UuidGenerator
+from imgopt.application.create_upload.handler import CreateUploadConfig, CreateUploadHandler
+from imgopt.application.get_job.handler import GetJobHandler
+from imgopt.application.ports import CaptchaVerifier, Clock, ObjectStorage, UrlSigner
+from imgopt.application.request_download.handler import RequestDownloadHandler
+from imgopt.config import Settings
+from imgopt.domain.job_repository import JobRepository
+from imgopt.domain.values import ImageLimits
+
+
+@dataclass(frozen=True)
+class Container:
+    settings: Settings
+    clock: Clock
+    jobs: JobRepository
+    storage: ObjectStorage
+    signer: UrlSigner
+    captcha: CaptchaVerifier
+    create_upload: CreateUploadHandler
+    get_job: GetJobHandler
+    request_download: RequestDownloadHandler
+    local_storage: LocalObjectStorage | None = None
+
+
+def build_container(settings: Settings) -> Container:
+    """Composition root. This is the only place that chooses concrete adapters."""
+
+    clock = SystemClock()
+    ids = UuidGenerator()
+    limits = ImageLimits(
+        max_bytes=settings.max_upload_bytes,
+        max_pixels=settings.max_pixels,
+        max_side=settings.max_side,
+    )
+    config = CreateUploadConfig(
+        limits=limits,
+        job_ttl=timedelta(hours=settings.job_ttl_hours),
+        upload_ttl=timedelta(seconds=settings.upload_url_ttl_seconds),
+        rate_limit_per_hour=settings.rate_limit_per_hour,
+    )
+
+    local_storage: LocalObjectStorage | None = None
+
+    if settings.app_profile == "local":
+        jobs = InMemoryJobRepository()
+        local_storage = LocalObjectStorage(
+            root=settings.local_storage_dir,
+            base_url=settings.local_base_url,
+            clock=clock,
+        )
+        storage = local_storage
+        signer = LocalUrlSigner(base_url=settings.local_base_url)
+        captcha = FakeCaptchaVerifier()
+        rate_limiter = InMemoryRateLimiter()
+    else:
+        if not settings.cloudfront_key_pair_id:
+            raise ValueError("IMGOPT_CLOUDFRONT_KEY_PAIR_ID is required in the aws profile.")
+
+        secrets = SsmParameterStore(
+            region=settings.aws_region,
+            endpoint_url=settings.aws_endpoint_url,
+        )
+        jobs = DynamoJobRepository(
+            table_name=settings.jobs_table,
+            region=settings.aws_region,
+            endpoint_url=settings.aws_endpoint_url,
+        )
+        storage = S3Uploads(
+            bucket=settings.uploads_bucket,
+            region=settings.aws_region,
+            clock=clock,
+            endpoint_url=settings.aws_endpoint_url,
+            max_bytes=settings.max_upload_bytes,
+        )
+        signer = CloudFrontSignedUrls(
+            domain=settings.cloudfront_domain,
+            key_pair_id=settings.cloudfront_key_pair_id,
+            private_key_provider=lambda: secrets.get(settings.cloudfront_key_param),
+        )
+        captcha = TurnstileVerifier(
+            secret_provider=lambda: secrets.get(settings.turnstile_secret_param),
+        )
+        rate_limiter = DynamoRateLimiter(
+            table_name=settings.jobs_table,
+            region=settings.aws_region,
+            endpoint_url=settings.aws_endpoint_url,
+        )
+
+    create_upload = CreateUploadHandler(
+        jobs=jobs,
+        storage=storage,
+        captcha=captcha,
+        rate_limiter=rate_limiter,
+        clock=clock,
+        ids=ids,
+        config=config,
+    )
+    get_job = GetJobHandler(jobs=jobs, clock=clock)
+    request_download = RequestDownloadHandler(
+        jobs=jobs,
+        signer=signer,
+        clock=clock,
+        url_ttl=timedelta(seconds=settings.download_url_ttl_seconds),
+    )
+
+    return Container(
+        settings=settings,
+        clock=clock,
+        jobs=jobs,
+        storage=storage,
+        signer=signer,
+        captcha=captcha,
+        create_upload=create_upload,
+        get_job=get_job,
+        request_download=request_download,
+        local_storage=local_storage,
+    )

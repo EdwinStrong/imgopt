@@ -1,0 +1,26 @@
+{
+  "PK": "JOB#7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11",
+  "SK": "META",
+  "entity": "job",
+  "status": "failed",
+  "progress": 42,
+  "stage": null,
+  "source": {
+    "key": "uploads/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/original",
+    "filename": "rota.png",
+    "contentType": "image/png",
+    "bytes": 991204,
+    "width": 1200,
+    "height": 900
+  },
+  "variants": [],
+  "error": {
+    "code": "unsupported_image",
+    "message": "The uploaded file is not a valid image."
+  },
+  "createdAt": "2026-11-29T17:59:41Z",
+  "updatedAt": "2026-11-29T18:00:02Z",
+  "expiresAt": 1796051200,
+  "attempts": 3,
+  "processingStartedAt": "2026-11-29T17:59:42Z"
+}

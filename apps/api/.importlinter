@@ -1,0 +1,26 @@
+[importlinter]
+root_package = imgopt
+include_external_packages = True
+
+[importlinter:contract:layers]
+name = Hexagonal layers
+type = layers
+layers =
+    imgopt.adapters
+    imgopt.application
+    imgopt.domain
+
+[importlinter:contract:framework-free-core]
+name = Framework-free core
+type = forbidden
+source_modules =
+    imgopt.domain
+    imgopt.application
+forbidden_modules =
+    fastapi
+    starlette
+    uvicorn
+    boto3
+    botocore
+    httpx
+    aws_lambda_powertools

@@ -1,0 +1,18 @@
+{
+  "PK": "JOB#7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11",
+  "SK": "META",
+  "entity": "job",
+  "status": "pending_upload",
+  "progress": 0,
+  "source": {
+    "key": "uploads/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11/original",
+    "filename": "foto.jpg",
+    "contentType": "image/jpeg",
+    "bytes": 4821337
+  },
+  "variants": [],
+  "createdAt": "2026-11-29T17:59:41Z",
+  "updatedAt": "2026-11-29T17:59:41Z",
+  "expiresAt": 1796051200,
+  "attempts": 0
+}
