@@ -5,8 +5,8 @@ use aws_lambda_events::event::s3::S3Event;
 use aws_lambda_events::event::sqs::SqsEvent;
 use imgopt_adapters::{DynamoJobStore, JobStore, ObjectStore, S3ObjectStore};
 use imgopt_domain::{
-    Claim, ContentType, JobStage, JobStatus, Limits, OutputVariant, WorkerError, output_key,
-    parse_upload_key,
+    Claim, ContentType, JobStage, JobStatus, Limits, OutputVariant, WorkerError, download_filename,
+    output_key, parse_upload_key,
 };
 use lambda_runtime::{LambdaEvent, run, service_fn};
 use serde::Serialize;
@@ -232,8 +232,15 @@ async fn run_pipeline(
     for variant in processed.variants {
         let content_type = content_type_for_format(&variant.format);
         let key = output_key(job_id, variant.id);
+        let filename = download_filename(&source.filename, variant.id, &variant.format);
+        let disposition = format!("attachment; filename=\"{filename}\"");
         app.outputs
-            .put(&key, variant.bytes.clone(), content_type)
+            .put(
+                &key,
+                variant.bytes.clone(),
+                content_type,
+                Some(&disposition),
+            )
             .await?;
         variants.push(OutputVariant {
             id: variant.id,

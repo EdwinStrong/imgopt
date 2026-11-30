@@ -25,8 +25,9 @@ with OAC and a trusted key group. A CloudFront Function redirects `/` by
   `/404.html` with status 404. An expired signed download returns HTML, not a
   JSON error. The API re-signs on each click and URLs live 10 minutes; the
   behavior is documented rather than hidden.
-- `/files/*` uses a zero-TTL cache policy that forwards all query strings so
-  `response-content-disposition` reaches S3. Caching signed downloads is
-  deliberately disabled.
+- `/files/*` uses a zero-TTL cache policy. Downloads carry no extra query
+  parameters; the worker stores `Content-Disposition: attachment; filename=...`
+  as S3 object metadata, so CloudFront never has to forward a signed override
+  query. Caching signed downloads is deliberately disabled.
 - CloudFront Functions are versioned in Terraform and can be tested in a
   Phase 0 spike with the real distribution.

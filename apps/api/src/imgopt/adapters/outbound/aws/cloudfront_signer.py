@@ -47,7 +47,7 @@ class CloudFrontSignedUrls:
             self._signer = CloudFrontSigner(self._key_pair_id, rsa_signer)
             return self._signer
 
-    def sign(self, *, key: str, filename: str, expires_at: datetime) -> str:
+    def sign(self, *, key: str, expires_at: datetime) -> str:
         resource = f"https://{self._domain}/files/{quote(key, safe='/')}"
         policy = {
             "Statement": [
@@ -57,9 +57,7 @@ class CloudFrontSignedUrls:
                 }
             ]
         }
-        signed = self._get_signer().generate_presigned_url(
+        return self._get_signer().generate_presigned_url(
             resource,
             policy=json.dumps(policy, separators=(",", ":")),
         )
-        disposition = f'attachment; filename="{filename}"'
-        return f"{signed}&response-content-disposition={quote(disposition, safe='')}"

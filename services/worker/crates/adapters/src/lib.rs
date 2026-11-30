@@ -34,7 +34,13 @@ pub trait JobStore: Send + Sync {
 #[async_trait]
 pub trait ObjectStore: Send + Sync {
     async fn get(&self, key: &str) -> Result<Vec<u8>, WorkerError>;
-    async fn put(&self, key: &str, body: Vec<u8>, content_type: &str) -> Result<(), WorkerError>;
+    async fn put(
+        &self,
+        key: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        content_disposition: Option<&str>,
+    ) -> Result<(), WorkerError>;
 }
 
 pub struct DynamoJobStore {
@@ -297,14 +303,25 @@ impl ObjectStore for S3ObjectStore {
         Ok(body.into_bytes().to_vec())
     }
 
-    async fn put(&self, key: &str, body: Vec<u8>, content_type: &str) -> Result<(), WorkerError> {
-        self.client
+    async fn put(
+        &self,
+        key: &str,
+        body: Vec<u8>,
+        content_type: &str,
+        content_disposition: Option<&str>,
+    ) -> Result<(), WorkerError> {
+        let mut request = self
+            .client
             .put_object()
             .bucket(&self.bucket)
             .key(key)
             .body(ByteStream::from(body))
             .content_type(content_type)
-            .cache_control("private, no-store")
+            .cache_control("private, no-store");
+        if let Some(value) = content_disposition {
+            request = request.content_disposition(value);
+        }
+        request
             .send()
             .await
             .map_err(|error| retryable("s3_put_failed", error))?;

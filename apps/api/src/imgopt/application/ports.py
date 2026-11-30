@@ -33,7 +33,7 @@ class ObjectStorage(Protocol):
 
 
 class UrlSigner(Protocol):
-    def sign(self, *, key: str, filename: str, expires_at: datetime) -> str: ...
+    def sign(self, *, key: str, expires_at: datetime) -> str: ...
 
 
 class CaptchaVerifier(Protocol):
