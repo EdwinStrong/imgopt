@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.avif binary
+*.woff2 binary
+*.drawio text eol=lf
+*.sh text eol=lf
+run.sh text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf

@@ -1,0 +1,13 @@
+{
+  "name": "imgopt-diagrams",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-drawio.mjs",
+    "render": "node render-png.mjs",
+    "all": "node build-drawio.mjs && node render-png.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.5"
+  }
+}
