@@ -6,13 +6,12 @@ set -a
 source "$(git rev-parse --show-toplevel)/.env"
 set +a
 
-export TF_VAR_domain_name="${DOMAIN_NAME}"
-export TF_VAR_zone_name="${ZONE_NAME}"
-export TF_VAR_project_name="${PROJECT_NAME}"
-export TF_VAR_environment="${ENVIRONMENT}"
+# Shared Cloudflare/account values only. Domain and environment defaults live in
+# infra/envs/*/variables.tf or terraform.tfvars so dev cannot point at prod.
 export TF_VAR_cloudflare_account_id="${CLOUDFLARE_ACCOUNT_ID}"
 export TF_VAR_cloudflare_zone_id="${CLOUDFLARE_ZONE_ID}"
 export TF_VAR_github_owner="${GITHUB_OWNER}"
 export TF_VAR_github_repo="${GITHUB_REPO}"
 export TF_VAR_budget_alert_email="${BUDGET_ALERT_EMAIL}"
 export TF_VAR_alert_email="${BUDGET_ALERT_EMAIL}"
+export TF_VAR_turnstile_manage="${TURNSTILE_MANAGE_IN_TERRAFORM}"
