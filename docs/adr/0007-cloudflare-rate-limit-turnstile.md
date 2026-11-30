@@ -19,6 +19,8 @@ without a user account. The Free plan allows one rate-limit rule per zone.
   server-side against `siteverify` with a 3 s timeout and fails closed.
 - The app also keeps a DynamoDB fixed-window counter (20/hour per hashed IP) so
   the API is protected if Cloudflare is bypassed or the edge rule is unavailable.
+  It reads `CF-Connecting-IP` (Cloudflare) and falls back to the CloudFront
+  viewer address.
 - Zone-wide SSL/TLS settings are **not** managed by default on a zone shared
   with the portfolio; `manage_zone_settings = true` opts in.
 
