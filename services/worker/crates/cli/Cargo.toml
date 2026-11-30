@@ -1,0 +1,20 @@
+[package]
+name = "imgopt-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "imgopt-worker"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+imgopt-domain = { path = "../domain" }
+imgopt-imaging = { path = "../imaging" }

@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/domain",
+  "crates/imaging",
+  "crates/adapters",
+  "crates/lambda",
+  "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+anyhow = "1.0"
+async-trait = "0.1"
+aws-config = "1.13"
+aws-sdk-dynamodb = "1.141"
+aws-sdk-s3 = "1.163"
+aws_lambda_events = { version = "1.2", features = ["s3", "sqs"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.6", features = ["derive"] }
+fast_image_resize = { version = "6.2", features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "rayon", "webp"] }
+image-webp = "0.2"
+imgref = "1.12"
+infer = "0.22"
+jpeg-encoder = "0.7"
+kamadak-exif = "0.6"
+lambda_runtime = "1.5"
+oxipng = "10.2"
+ravif = "0.13"
+rgb = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
