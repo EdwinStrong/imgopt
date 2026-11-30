@@ -23,16 +23,15 @@ foreach ($line in Get-Content $envFile) {
   Set-Item -Path "Env:$name" -Value $value
 }
 
-# Terraform reads TF_VAR_* only; keep a single source of truth in `.env`.
-$env:TF_VAR_domain_name = $env:DOMAIN_NAME
-$env:TF_VAR_zone_name = $env:ZONE_NAME
-$env:TF_VAR_project_name = $env:PROJECT_NAME
-$env:TF_VAR_environment = $env:ENVIRONMENT
+# Terraform reads TF_VAR_* only; keep a single source of truth in `.env` for the
+# shared Cloudflare/account values. Domain and environment defaults live in
+# infra/envs/*/variables.tf or terraform.tfvars so dev cannot point at prod.
 $env:TF_VAR_cloudflare_account_id = $env:CLOUDFLARE_ACCOUNT_ID
 $env:TF_VAR_cloudflare_zone_id = $env:CLOUDFLARE_ZONE_ID
 $env:TF_VAR_github_owner = $env:GITHUB_OWNER
 $env:TF_VAR_github_repo = $env:GITHUB_REPO
 $env:TF_VAR_budget_alert_email = $env:BUDGET_ALERT_EMAIL
 $env:TF_VAR_alert_email = $env:BUDGET_ALERT_EMAIL
+$env:TF_VAR_turnstile_manage = $env:TURNSTILE_MANAGE_IN_TERRAFORM
 
 Write-Host "Loaded $envFile (values hidden)."
