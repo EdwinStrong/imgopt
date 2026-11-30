@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars and fill the Cloudflare ids.
+aws_region            = "us-east-1"
+environment           = "dev"
+domain_name           = "dev.img.edwinpacheco.me"
+zone_name             = "edwinpacheco.me"
+cloudflare_account_id = "00000000000000000000000000000000"
+cloudflare_zone_id    = "00000000000000000000000000000000"
+alert_email           = "you@example.com"
+# Free plan has one rule per zone; prod owns it. The app counter still runs.
+rate_limit_enabled = false

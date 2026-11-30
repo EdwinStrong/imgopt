@@ -1,0 +1,109 @@
+name: Deploy dev
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.0"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/worker
+      - name: Install cargo-lambda
+        run: command -v cargo-lambda || cargo install cargo-lambda --locked
+
+      - name: Build API artifact
+        run: bash scripts/build/api.sh
+      - name: Build worker artifact
+        run: bash scripts/build/worker.sh
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_DEV }}
+          aws-region: us-east-1
+
+      - name: Store the CloudFront private key
+        if: ${{ secrets.CLOUDFRONT_PRIVATE_KEY != '' }}
+        env:
+          CLOUDFRONT_PRIVATE_KEY: ${{ secrets.CLOUDFRONT_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$CLOUDFRONT_PRIVATE_KEY" > /tmp/cloudfront_private_key.pem
+          aws ssm put-parameter \
+            --name /imgopt/dev/cloudfront/private_key \
+            --type SecureString \
+            --value file:///tmp/cloudfront_private_key.pem \
+            --overwrite
+          rm -f /tmp/cloudfront_private_key.pem
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+
+      - name: Apply dev
+        working-directory: infra/envs/dev
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=envs/dev/terraform.tfstate" \
+            -backend-config="region=us-east-1"
+          terraform apply -auto-approve -input=false
+
+      - name: Read outputs
+        working-directory: infra/envs/dev
+        run: |
+          echo "SITE_BUCKET=$(terraform output -raw site_bucket)" >> "$GITHUB_ENV"
+          echo "DISTRIBUTION_ID=$(terraform output -raw distribution_id)" >> "$GITHUB_ENV"
+          echo "TURNSTILE_SITE_KEY=$(terraform output -raw turnstile_site_key)" >> "$GITHUB_ENV"
+
+      - name: Build web
+        env:
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ env.TURNSTILE_SITE_KEY }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @imgopt/web types:api
+          pnpm --filter @imgopt/web build
+
+      - name: Publish web
+        run: |
+          pnpm --filter @imgopt/deploy run publish -- \
+            --bucket "$SITE_BUCKET" \
+            --distribution-id "$DISTRIBUTION_ID"
+
+      - name: Smoke test
+        run: |
+          curl --fail --silent --show-error "https://${{ vars.DEV_DOMAIN }}/api/v1/healthz"

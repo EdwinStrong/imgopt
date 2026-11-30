@@ -1,0 +1,90 @@
+variable "project_name" {
+  type = string
+}
+
+variable "environment" {
+  type = string
+}
+
+variable "region" {
+  type = string
+}
+
+variable "domain_name" {
+  type = string
+}
+
+variable "artifact_path" {
+  type = string
+}
+
+variable "lwa_layer_arn" {
+  type = string
+}
+
+variable "python_runtime" {
+  type    = string
+  default = "python3.14"
+}
+
+variable "jobs_table_name" {
+  type = string
+}
+
+variable "jobs_table_arn" {
+  type = string
+}
+
+variable "uploads_bucket_name" {
+  type = string
+}
+
+variable "uploads_bucket_arn" {
+  type = string
+}
+
+variable "outputs_bucket_name" {
+  type = string
+}
+
+variable "key_pair_id" {
+  type = string
+}
+
+variable "cloudfront_key_param" {
+  type = string
+}
+
+variable "turnstile_secret_param" {
+  type = string
+}
+
+variable "max_upload_bytes" {
+  type    = number
+  default = 26214400
+}
+
+variable "max_pixels" {
+  type    = number
+  default = 40000000
+}
+
+variable "max_side" {
+  type    = number
+  default = 12000
+}
+
+variable "rate_limit_per_hour" {
+  type    = number
+  default = 20
+}
+
+variable "log_level" {
+  type    = string
+  default = "INFO"
+}
+
+variable "tags" {
+  type    = map(string)
+  default = {}
+}
