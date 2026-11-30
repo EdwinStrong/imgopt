@@ -1,0 +1,85 @@
+---
+import Uploader from "./Uploader.astro";
+import { getDictionary, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getDictionary(lang);
+---
+
+<div class="shell grid gap-10 py-10 lg:grid-cols-[1.04fr_0.96fr] lg:items-start lg:gap-14 lg:py-16">
+  <section aria-labelledby="hero-title" class="rise lg:pt-6">
+    <p class="eyebrow">
+      <span class="status-dot" aria-hidden="true"></span>
+      {t.hero.eyebrow}
+    </p>
+    <h1
+      id="hero-title"
+      class="mt-5 max-w-xl text-5xl font-bold leading-[0.94] tracking-[-0.055em] text-balance sm:text-6xl lg:text-7xl"
+    >
+      {t.hero.titleBefore}
+      {" "}
+      <em class="font-display font-normal italic tracking-[-0.035em] text-accent">
+        {t.hero.titleAccent}
+      </em>
+    </h1>
+    <p class="mt-6 max-w-lg text-lg leading-8 text-ink-soft text-pretty">
+      {t.hero.subtitle}
+    </p>
+
+    <ul class="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-ink-soft">
+      {
+        t.hero.points.map((point) => (
+          <li class="inline-flex items-center gap-2">
+            <svg aria-hidden="true" viewBox="0 0 20 20" class="h-4 w-4 text-accent" fill="none">
+              <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5" />
+              <path
+                d="M6.2 10.2l2.4 2.4 5.2-5.4"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            {point}
+          </li>
+        ))
+      }
+    </ul>
+
+    <p class="mt-8 text-sm text-muted">{t.hero.note}</p>
+  </section>
+
+  <div class="rise rise-delay-1">
+    <Uploader lang={lang} />
+  </div>
+</div>
+
+<section aria-labelledby="how-title" class="shell mt-6 border-t border-line pt-12 lg:mt-12 lg:pt-16">
+  <div class="max-w-2xl">
+    <p class="eyebrow">{t.how.eyebrow}</p>
+    <h2 id="how-title" class="mt-4 text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
+      {t.how.title}
+    </h2>
+    <p class="mt-4 text-base leading-7 text-muted">{t.how.subtitle}</p>
+  </div>
+
+  <ol class="mt-8 grid gap-5 md:grid-cols-3">
+    {
+      t.how.steps.map((step, index) => (
+        <li class="card p-6">
+          <span class="inline-grid h-9 w-9 place-items-center rounded-full bg-ink text-sm font-bold text-surface">
+            {index + 1}
+          </span>
+          <h3 class="mt-5 text-lg font-semibold tracking-[-0.02em]">{step.title}</h3>
+          <p class="mt-2 text-sm leading-6 text-muted">{step.body}</p>
+        </li>
+      ))
+    }
+  </ol>
+
+  <p class="mt-6 text-sm text-muted">{t.how.note}</p>
+</section>

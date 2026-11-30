@@ -1,0 +1,17 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getDictionary } from "../i18n";
+
+const t = getDictionary("es");
+---
+
+<BaseLayout lang="es" title={t.meta.notFoundTitle} description={t.meta.notFoundDescription}>
+  <section class="shell py-20 text-center sm:py-28">
+    <p class="eyebrow justify-center">404</p>
+    <h1 class="mx-auto mt-5 max-w-xl text-4xl font-bold tracking-[-0.045em] sm:text-5xl">
+      {t.notFound.title}
+    </h1>
+    <p class="mx-auto mt-4 max-w-md text-base leading-7 text-muted">{t.notFound.body}</p>
+    <a href="/es/" class="btn btn-primary mt-8">{t.notFound.back}</a>
+  </section>
+</BaseLayout>

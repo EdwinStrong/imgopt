@@ -1,0 +1,65 @@
+---
+import { getDictionary, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = getDictionary(lang);
+const other = t.otherLanguage;
+const navLabel = lang === "es" ? "Principal" : "Primary";
+---
+
+<header class="border-b border-line/80 bg-paper/85 backdrop-blur-md">
+  <div class="shell flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+    <a href={`/${lang}/`} class="group inline-flex items-center gap-2.5 text-ink no-underline">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 28 28"
+        class="h-7 w-7"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <rect x="2.5" y="2.5" width="15" height="15" rx="3.5" fill="#14181B"></rect>
+        <rect
+          x="10.5"
+          y="10.5"
+          width="15"
+          height="15"
+          rx="3.5"
+          fill="#D9F36A"
+          stroke="#14181B"
+          stroke-width="1.5"></rect>
+        <path d="M15 19.5l2.2 2.2 4.3-4.6" stroke="#14181B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+      <span class="text-[1.15rem] font-bold tracking-[-0.04em]">imgopt</span>
+    </a>
+
+    <nav aria-label={navLabel} class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium">
+      <a class="text-ink-soft underline-offset-4 hover:text-ink hover:underline" href={`/${lang}/privacy`}>
+        {t.nav.privacy}
+      </a>
+      <a class="text-ink-soft underline-offset-4 hover:text-ink hover:underline" href={`/${lang}/terms`}>
+        {t.nav.terms}
+      </a>
+      <a
+        class="text-ink-soft underline-offset-4 hover:text-ink hover:underline"
+        href="https://github.com/edwinpacheco/imgopt"
+        target="_blank"
+        rel="noreferrer noopener"
+        aria-label={t.nav.githubLabel}
+      >
+        {t.nav.github}
+      </a>
+      <a
+        class="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold tracking-wide text-ink no-underline hover:border-ink hover:bg-surface"
+        href={other.href}
+        hreflang={other.lang}
+        lang={other.lang}
+      >
+        {other.label}
+      </a>
+    </nav>
+  </div>
+</header>

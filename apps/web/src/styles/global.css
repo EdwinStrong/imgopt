@@ -1,0 +1,290 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f4ec;
+  --color-surface: #fffdf8;
+  --color-ink: #14181b;
+  --color-ink-soft: #384349;
+  --color-muted: #66716d;
+  --color-line: #d9d5c8;
+  --color-line-strong: #b8b3a3;
+  --color-accent: #0b6b57;
+  --color-accent-deep: #084f41;
+  --color-accent-soft: #dcefe7;
+  --color-lime: #d9f36a;
+  --color-danger: #a62a1d;
+  --color-danger-soft: #fbebe8;
+
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia,
+    serif;
+
+  --radius-card: 1.5rem;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background: var(--color-paper);
+  }
+
+  body {
+    background:
+      radial-gradient(circle at 8% 4%, rgb(217 243 106 / 0.28), transparent 26rem),
+      radial-gradient(circle at 92% 12%, rgb(11 107 87 / 0.1), transparent 30rem),
+      var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--color-lime);
+    color: var(--color-ink);
+  }
+
+  :where(a, button, input, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .shell {
+    width: min(100% - 2.5rem, 70rem);
+    margin-inline: auto;
+  }
+
+  .skip-link {
+    position: fixed;
+    inset-inline-start: 1rem;
+    inset-block-start: 1rem;
+    z-index: 100;
+    translate: 0 -200%;
+    border-radius: 999px;
+    background: var(--color-ink);
+    color: var(--color-surface);
+    padding: 0.75rem 1.25rem;
+    font-weight: 600;
+    transition: translate 150ms ease;
+  }
+
+  .skip-link:focus {
+    translate: 0;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--color-accent-deep);
+  }
+
+  .btn {
+    display: inline-flex;
+    min-block-size: 3rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    padding: 0.75rem 1.35rem;
+    font-size: 0.95rem;
+    font-weight: 650;
+    line-height: 1.1;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      border-color 160ms ease,
+      transform 160ms ease;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-primary {
+    background: var(--color-ink);
+    color: var(--color-surface);
+    border: 1px solid var(--color-ink);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-accent-deep);
+    border-color: var(--color-accent-deep);
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--color-ink);
+    border: 1px solid var(--color-line-strong);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-ink);
+    background: var(--color-surface);
+  }
+
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    box-shadow: 0 1px 0 rgb(20 24 27 / 0.04);
+  }
+
+  .dropzone {
+    position: relative;
+    display: grid;
+    min-block-size: 15rem;
+    place-items: center;
+    border: 1.5px dashed var(--color-line-strong);
+    border-radius: 1.25rem;
+    background:
+      linear-gradient(135deg, rgb(217 243 106 / 0.16), transparent 45%),
+      var(--color-paper);
+    padding: 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .dropzone:hover,
+  .dropzone:focus-within,
+  .dropzone[data-dragging="true"] {
+    border-color: var(--color-accent);
+    background:
+      linear-gradient(135deg, rgb(217 243 106 / 0.3), transparent 50%),
+      var(--color-accent-soft);
+  }
+
+  .dropzone[data-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  .field-hint {
+    color: var(--color-muted);
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  .status-dot {
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 999px;
+    background: var(--color-accent);
+  }
+
+  .sr-only:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+  }
+}
+
+@layer utilities {
+  .rise {
+    animation: rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .rise-delay-1 {
+    animation-delay: 80ms;
+  }
+
+  .rise-delay-2 {
+    animation-delay: 160ms;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Native progress bar, styled only through the supported pseudo-elements. */
+.progress-track {
+  appearance: none;
+  border: 0 solid;
+  inline-size: 100%;
+  block-size: 0.7rem;
+  overflow: clip;
+  border-radius: 999px;
+  background: #e7e2d4;
+  box-shadow: inset 0 1px 2px rgb(20 24 27 / 0.08);
+}
+
+.progress-track::-webkit-progress-bar {
+  background: transparent;
+}
+
+.progress-track::-webkit-progress-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-accent), #2f9e7f);
+  transition: inline-size 300ms ease;
+}
+
+.progress-track::-moz-progress-bar {
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-accent), #2f9e7f);
+  transition: inline-size 300ms ease;
+}
