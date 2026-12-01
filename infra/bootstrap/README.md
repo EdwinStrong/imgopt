@@ -13,7 +13,7 @@ One-time, local-state Terraform. It creates:
 cd infra/bootstrap
 terraform init
 terraform apply `
-  -var="github_owner=edwinpacheco" `
+  -var="github_owner=EdwinStrong" `
   -var="github_repo=imgopt" `
   -var="budget_alert_email=you@example.com"
 ```

@@ -12,7 +12,7 @@ key.
    cd infra/bootstrap
    terraform init
    terraform apply `
-     -var="github_owner=edwinpacheco" `
+     -var="github_owner=EdwinStrong" `
      -var="github_repo=imgopt" `
      -var="budget_alert_email=you@example.com"
    ```
@@ -66,10 +66,10 @@ Create a scoped token with:
 
 - Zone > Zone > Read
 - Zone > DNS > Edit
-- Zone > Zone Rulesets > Edit
+- Zone > Zone WAF > Edit
 - Account > Turnstile > Edit
 
-The rate-limit rule requires the Zone Rulesets permission. The token should be
+The rate-limit rule requires the Zone WAF permission. The token should be
 scoped to the `edwinpacheco.me` zone except Turnstile, which is account-level.
 The Free plan permits one rate-limit rule per zone; remove an existing rule
 before applying if the zone already has one.
