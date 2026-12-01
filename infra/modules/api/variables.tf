@@ -84,6 +84,12 @@ variable "log_level" {
   default = "INFO"
 }
 
+variable "reserved_concurrency" {
+  description = "Reserved concurrent executions. -1 keeps the function in the unreserved pool, required while the account limit is 10."
+  type        = number
+  default     = -1
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

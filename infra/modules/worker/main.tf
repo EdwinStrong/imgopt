@@ -91,7 +91,7 @@ resource "aws_lambda_function" "worker" {
   ephemeral_storage {
     size = 1024
   }
-  reserved_concurrent_executions = 5
+  reserved_concurrent_executions = var.reserved_concurrency
   tags                           = local.tags
 
   environment {
