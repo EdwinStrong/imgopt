@@ -1,0 +1,85 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.20.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build web with local edge URLs
+        run: pnpm --filter @imgopt/web build
+        env:
+          PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          PUBLIC_TURNSTILE_DISABLED: "true"
+          PUBLIC_API_BASE_URL: http://localhost:8080
+          PUBLIC_S3_ORIGIN: http://localhost:4566
+
+      - name: Build worker Lambda package
+        run: |
+          docker build -f docker/local/worker-build/Dockerfile -t imgopt-worker-build .
+          docker run --rm -v "$PWD/build:/out" imgopt-worker-build
+
+      - name: Start stack
+        run: docker compose up -d --build
+
+      - name: Wait for edge and Floci
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null \
+              && curl -fsS http://localhost:4566/_floci/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "stack did not become healthy" >&2
+          docker compose ps
+          exit 1
+
+      - name: Provision buckets, queues, keys and Lambda
+        run: docker compose --profile tools run --rm --build provision
+
+      - name: Run Playwright E2E
+        run: pnpm test:e2e
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+      - name: Dump stack logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
