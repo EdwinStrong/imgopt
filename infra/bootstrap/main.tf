@@ -6,6 +6,15 @@ locals {
   oidc_arn = var.create_oidc_provider ? (
     aws_iam_openid_connect_provider.github[0].arn
   ) : data.aws_iam_openid_connect_provider.github[0].arn
+
+  # Repositories created after 2026-07-15 emit immutable OIDC subjects of the
+  # form repo:OWNER@OWNER_ID/REPO@REPO_ID:... instead of repo:OWNER/REPO:...
+  # Setting both IDs keeps the trust policies aligned with what GitHub sends.
+  github_subject = (
+    var.github_owner_id != null && var.github_repo_id != null
+    ? "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
+    : "repo:${var.github_owner}/${var.github_repo}"
+  )
 }
 
 resource "aws_s3_bucket" "state" {
@@ -98,7 +107,7 @@ data "aws_iam_policy_document" "assume_dev" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/main"]
+      values   = ["${local.github_subject}:ref:refs/heads/main"]
     }
   }
 }
@@ -122,8 +131,8 @@ data "aws_iam_policy_document" "assume_plan" {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_owner}/${var.github_repo}:pull_request",
-        "repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/main",
+        "${local.github_subject}:pull_request",
+        "${local.github_subject}:ref:refs/heads/main",
       ]
     }
   }
@@ -147,7 +156,7 @@ data "aws_iam_policy_document" "assume_prod" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_owner}/${var.github_repo}:environment:production"]
+      values   = ["${local.github_subject}:environment:production"]
     }
   }
 }
