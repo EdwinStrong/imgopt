@@ -11,7 +11,11 @@ cd "$api"
 uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.txt
 rm -rf "$out/api"
 mkdir -p "$out/api"
-uv pip install --target "$out/api/python" -r requirements.txt
+uv pip install --target "$out/api/python" \
+  --python-platform aarch64-unknown-linux-gnu \
+  --python-version 3.14 \
+  --only-binary :all: \
+  -r requirements.txt
 
 cp run.sh main.py "$out/api/"
 cp -R src "$out/api/src"

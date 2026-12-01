@@ -39,6 +39,11 @@ jobs:
       - name: Install cargo-lambda
         run: command -v cargo-lambda || cargo install cargo-lambda --locked
 
+      - name: Install Zig
+        uses: mlugg/setup-zig@v1
+        with:
+          version: 0.14.0
+
       - name: Build API artifact
         run: bash scripts/build/api.sh
       - name: Build worker artifact
@@ -50,10 +55,13 @@ jobs:
           aws-region: us-east-1
 
       - name: Store the CloudFront private key
-        if: ${{ secrets.CLOUDFRONT_PRIVATE_KEY != '' }}
         env:
           CLOUDFRONT_PRIVATE_KEY: ${{ secrets.CLOUDFRONT_PRIVATE_KEY }}
         run: |
+          if [ -z "$CLOUDFRONT_PRIVATE_KEY" ]; then
+            echo "CLOUDFRONT_PRIVATE_KEY not set; skipping SSM upload."
+            exit 0
+          fi
           printf '%s' "$CLOUDFRONT_PRIVATE_KEY" > /tmp/cloudfront_private_key.pem
           aws ssm put-parameter \
             --name /imgopt/prod/cloudfront/private_key \
