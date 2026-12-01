@@ -15,7 +15,7 @@ variable "environment" {
 
 variable "domain_name" {
   type    = string
-  default = "dev.img.edwinpacheco.me"
+  default = "imgopt-dev.edwinpacheco.me"
 }
 
 variable "zone_name" {

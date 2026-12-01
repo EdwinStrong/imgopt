@@ -97,7 +97,7 @@ before applying if the zone already has one.
 
 | Env | Domain | State key | Notes |
 |---|---|---|---|
-| dev | `dev.img.edwinpacheco.me` | `envs/dev/terraform.tfstate` | `turnstile_manage = true`, 24 h TTL |
+| dev | `imgopt-dev.edwinpacheco.me` | `envs/dev/terraform.tfstate` | `turnstile_manage = true`, 24 h TTL |
 | prod | `img.edwinpacheco.me` | `envs/prod/terraform.tfstate` | deletion protection on DynamoDB, production approval |
 
 `manage_zone_settings` defaults to `false` because the Cloudflare zone is shared
