@@ -53,6 +53,19 @@ fn process_file(input: &Path, out: &Path) -> Result<()> {
         result.height,
         bytes.len()
     );
+    let timings = result.timings;
+    println!(
+        "timings ms: validate={:.1} decode={:.1} color={:.1} orientation={:.1} \
+         optimized={:.1} avif={:.1} thumb={:.1} total={:.1}",
+        timings.validation.as_secs_f64() * 1_000.0,
+        timings.decode.as_secs_f64() * 1_000.0,
+        timings.color.as_secs_f64() * 1_000.0,
+        timings.orientation.as_secs_f64() * 1_000.0,
+        timings.optimized.as_secs_f64() * 1_000.0,
+        timings.avif.as_secs_f64() * 1_000.0,
+        timings.thumb.as_secs_f64() * 1_000.0,
+        timings.total().as_secs_f64() * 1_000.0,
+    );
     for variant in result.variants {
         let extension = extension_for(&variant.format);
         let path = out.join(format!("{}.{}", variant.id.as_str(), extension));

@@ -25,5 +25,8 @@ Lossy WebP is excluded until the optional spike passes.
 - One static arm64 binary, no shared library or LD_LIBRARY_PATH issues.
 - JPEG quality is below what mozjpeg would produce; AVIF and thumbnail savings
   compensate for the portfolio demo.
-- AVIF encoding is the slowest step; quality ~60 and speed 7 are the defaults.
+- AVIF encoding is the slowest step. It runs at speed 7 with quality 75 for the
+  AVIF variant and quality 78 when an AVIF input is re-encoded, using ravif's
+  10-bit output. The measured quality/size envelope is documented in
+  `docs/architecture/image-quality.md`.
 - The benchmark spike must confirm the 12 MP budget before production.
