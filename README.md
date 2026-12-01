@@ -161,6 +161,8 @@ hashes, HSTS, `nosniff`, no third-party fonts, and no PII in logs. See
 
 - [Architecture diagram and scope](docs/architecture/README.md)
 - [Software architecture](docs/architecture/imgopt-software.md)
+- [Image quality envelope](docs/architecture/image-quality.md)
+- [Testing strategy](docs/testing.md)
 - [ADRs](docs/adr/README.md)
 - [Runbooks](docs/runbooks/README.md)
 - [Phase 0 spikes](docs/phase-0-spikes.md)

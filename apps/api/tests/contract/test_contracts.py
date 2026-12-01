@@ -4,10 +4,14 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from imgopt.adapters.inbound.http.app import create_app
 from imgopt.config import Settings
 from imgopt.domain.job import JobStage, JobStatus
 from imgopt.domain.values import ContentType, Tool, VariantId
+
+pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
 CONTRACTS = ROOT / "packages" / "contracts"

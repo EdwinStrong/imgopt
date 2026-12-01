@@ -6,6 +6,8 @@ from imgopt.adapters.outbound.local.fake_captcha import FakeCaptchaVerifier
 from imgopt.bootstrap import build_container
 from imgopt.config import Settings
 
+pytestmark = pytest.mark.component
+
 
 def test_local_captcha_mode_uses_fake_verifier(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("IMGOPT_CAPTCHA", "fake")

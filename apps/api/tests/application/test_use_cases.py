@@ -36,6 +36,8 @@ from tests.helpers import (
     upload_command,
 )
 
+pytestmark = pytest.mark.component
+
 
 class RecordingSigner:
     def __init__(self) -> None:

@@ -16,3 +16,4 @@ superseded records keep their number and link forward.
 | [0009](0009-framework-free-application-layer.md) | Framework-free application layer |
 | [0010](0010-single-cloudfront-distribution-tradeoffs.md) | One CloudFront distribution and its trade-offs |
 | [0011](0011-local-aws-emulator-and-edge-test-double.md) | Floci and a Node edge test double for local development |
+| [0012](0012-layered-testing-and-playwright-e2e.md) | Layered test taxonomy and Playwright E2E |

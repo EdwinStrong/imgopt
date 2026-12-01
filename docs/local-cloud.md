@@ -138,23 +138,32 @@ flag if you want to exercise the widget itself.
 
 ## Tests and manual checks
 
-Unit and contract tests do not need Docker:
+Unit and component tests do not need Docker:
 
 ```powershell
 # API
 cd apps/api
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\ruff.exe check src tests ../../scripts/local/provision.py
+uv run pytest -q
+uv run pytest -m unit
+uv run ruff check src tests ../../scripts/local/provision.py
 
 # Web
 pnpm --filter "@imgopt/web" test
 pnpm --filter "@imgopt/web" check
 
 # Edge
-node --test docker/local/edge/edge.test.mjs
+pnpm test:edge
 ```
 
+The full taxonomy, marker meanings and CI stages are in
+[`testing.md`](testing.md).
+
 End-to-end checks against the running stack:
+
+- Automated: `pnpm test:e2e` runs the browser upload and signed-URL journeys.
+  Rebuild `build/worker.zip` and re-run provisioning after any worker change;
+  the prerequisites are listed in [`testing.md`](testing.md).
+- Manual:
 
 1. Upload a JPEG or PNG from the browser; the job moves from `pending_upload`
    to `processing` and then `succeeded`.

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from imgopt.adapters.inbound.http.app import create_app
 from imgopt.config import Settings
 from tests.helpers import succeeded_job
+
+pytestmark = pytest.mark.component
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 128
 
@@ -140,7 +144,9 @@ def test_download_before_ready_returns_409(client: TestClient) -> None:
 
 
 def test_download_succeeded_job(client: TestClient, app) -> None:
-    job = succeeded_job()
+    # The HTTP app builds a SystemClock, so fixture timestamps must be
+    # relative to the real clock instead of a hard-coded date.
+    job = succeeded_job(now=datetime.now(UTC))
     app.state.container.jobs.add(job)
     response = client.get(f"/api/v1/jobs/{job.id}/download/avif")
     assert response.status_code == 200
@@ -176,7 +182,7 @@ def test_local_upload_rejects_type_mismatch(client: TestClient) -> None:
 
 
 def test_local_file_route_serves_outputs(client: TestClient, app, settings: Settings) -> None:
-    job = succeeded_job()
+    job = succeeded_job(now=datetime.now(UTC))
     app.state.container.jobs.add(job)
     output = Path(settings.local_storage_dir) / "outputs" / str(job.id) / "avif"
     output.parent.mkdir(parents=True, exist_ok=True)

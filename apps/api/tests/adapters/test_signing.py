@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from imgopt.adapters.outbound.aws.cloudfront_signer import CloudFrontSignedUrls
 from tests.helpers import FIXED_NOW
+
+pytestmark = pytest.mark.unit
 
 
 def test_signed_url_has_policy_and_disposition() -> None:

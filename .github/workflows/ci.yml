@@ -51,6 +51,15 @@ jobs:
         env:
           PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
 
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test docker/local/edge/*.test.mjs
+
   worker:
     runs-on: ubuntu-latest
     defaults:
