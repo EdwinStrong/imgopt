@@ -83,7 +83,7 @@ resource "aws_lambda_function" "api" {
   source_code_hash               = filebase64sha256(var.artifact_path)
   memory_size                    = 512
   timeout                        = 10
-  reserved_concurrent_executions = 5
+  reserved_concurrent_executions = var.reserved_concurrency
   layers                         = [var.lwa_layer_arn]
   tags                           = local.tags
 
