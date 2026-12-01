@@ -38,6 +38,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: services/worker
+          cache-on-failure: true
       - name: Install cargo-lambda
         run: |
           version=1.9.2
@@ -47,12 +48,20 @@ jobs:
           sudo tar -xzf /tmp/cargo-lambda.tar.gz -C /usr/local/bin
           cargo lambda --version
 
+      # hashFiles() walks the workspace, so build outputs such as
+      # services/worker/target (10+ GB) would leak into the key and make it
+      # unreproducible. Hash the committed tree instead.
+      - name: Compute worker cache key
+        id: worker-key
+        run: |
+          echo "key=worker-$(git ls-tree HEAD services/worker scripts/build/worker.sh | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
       - name: Restore worker artifact
         id: worker-cache
         uses: actions/cache/restore@v4
         with:
           path: build/worker.zip
-          key: worker-${{ hashFiles('services/worker/**', 'scripts/build/worker.sh') }}
+          key: ${{ steps.worker-key.outputs.key }}
 
       - name: Install Zig
         if: steps.worker-cache.outputs.cache-hit != 'true'
@@ -70,7 +79,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/worker.zip
-          key: worker-${{ hashFiles('services/worker/**', 'scripts/build/worker.sh') }}
+          key: ${{ steps.worker-key.outputs.key }}
 
       - uses: aws-actions/configure-aws-credentials@v5
         with:
