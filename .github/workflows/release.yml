@@ -149,4 +149,7 @@ jobs:
 
       - name: Smoke test
         run: |
-          curl --fail --silent --show-error "https://${{ vars.PROD_DOMAIN }}/api/v1/healthz"
+          # A freshly created hostname can still be NXDOMAIN-cached by resolvers.
+          curl --fail --silent --show-error \
+            --retry 20 --retry-delay 15 --retry-all-errors --retry-max-time 330 \
+            "https://${{ vars.PROD_DOMAIN }}/api/v1/healthz"
