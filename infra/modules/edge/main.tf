@@ -85,9 +85,11 @@ resource "aws_cloudfront_cache_policy" "files" {
   max_ttl     = 0
   min_ttl     = 0
 
+  # CloudFront rejects compression flags when caching is disabled. The outputs
+  # are already-compressed images, so there is nothing to gain anyway.
   parameters_in_cache_key_and_forwarded_to_origin {
-    enable_accept_encoding_brotli = true
-    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = false
+    enable_accept_encoding_gzip   = false
 
     cookies_config {
       cookie_behavior = "none"
