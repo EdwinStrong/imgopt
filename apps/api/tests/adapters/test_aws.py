@@ -19,6 +19,8 @@ from imgopt.adapters.outbound.aws.s3_uploads import S3Uploads
 from imgopt.domain.values import ContentType
 from tests.helpers import FIXED_NOW, pending_job, succeeded_job
 
+pytestmark = pytest.mark.integration
+
 
 class Clock:
     def now(self) -> datetime:

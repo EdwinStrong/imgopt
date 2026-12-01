@@ -25,6 +25,8 @@ from imgopt.domain.values import (
 )
 from tests.helpers import FIXED_NOW, pending_job, succeeded_job
 
+pytestmark = pytest.mark.unit
+
 
 def test_create_starts_in_pending_upload() -> None:
     job = pending_job()
