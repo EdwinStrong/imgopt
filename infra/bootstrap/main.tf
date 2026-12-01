@@ -215,6 +215,8 @@ data "aws_iam_policy_document" "deploy" {
       "iam:GetRolePolicy",
       "iam:AttachRolePolicy",
       "iam:DetachRolePolicy",
+      "iam:TagRole",
+      "iam:UntagRole",
     ]
     resources = [
       "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
