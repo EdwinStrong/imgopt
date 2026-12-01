@@ -14,8 +14,17 @@ key.
    terraform apply `
      -var="github_owner=EdwinStrong" `
      -var="github_repo=imgopt" `
+     -var="github_owner_id=133976942" `
+     -var="github_repo_id=1479515269" `
      -var="budget_alert_email=you@example.com"
    ```
+
+   Repositories created after 2026-07-15 must pass `github_owner_id` and
+   `github_repo_id`: GitHub then emits OIDC subjects in the immutable
+   `repo:OWNER@OWNER_ID/REPO@REPO_ID:...` form. Read both IDs with
+   `gh api users/<owner> --jq .id` and `gh api repos/<owner>/<repo> --jq .id`;
+   omit the variables only for older repositories that still use
+   `repo:OWNER/REPO:...`.
 
    Copy `state_bucket`, `deploy_role_dev` and `deploy_role_prod` into GitHub
    repository variables (`TF_STATE_BUCKET`, `AWS_DEPLOY_ROLE_DEV`,

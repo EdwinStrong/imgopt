@@ -15,8 +15,17 @@ terraform init
 terraform apply `
   -var="github_owner=EdwinStrong" `
   -var="github_repo=imgopt" `
+  -var="github_owner_id=133976942" `
+  -var="github_repo_id=1479515269" `
   -var="budget_alert_email=you@example.com"
 ```
+
+The numeric IDs are required for repositories created after 2026-07-15: GitHub
+signs OIDC tokens with the immutable subject
+`repo:OWNER@OWNER_ID/REPO@REPO_ID:...`, and the trust policies must match it.
+Fetch them with `gh api users/<owner> --jq .id` and
+`gh api repos/<owner>/<repo> --jq .id`. For older repositories that still use
+`repo:OWNER/REPO:...`, leave both variables unset.
 
 Then initialize an environment with its remote backend:
 
