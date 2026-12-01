@@ -45,7 +45,15 @@ jobs:
           sudo tar -xzf /tmp/cargo-lambda.tar.gz -C /usr/local/bin
           cargo lambda --version
 
+      - name: Restore worker artifact
+        id: worker-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/worker.zip
+          key: worker-${{ hashFiles('services/worker/**', 'scripts/build/worker.sh') }}
+
       - name: Install Zig
+        if: steps.worker-cache.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v1
         with:
           version: 0.14.0
@@ -53,7 +61,14 @@ jobs:
       - name: Build API artifact
         run: bash scripts/build/api.sh
       - name: Build worker artifact
+        if: steps.worker-cache.outputs.cache-hit != 'true'
         run: bash scripts/build/worker.sh
+      - name: Save worker artifact
+        if: steps.worker-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/worker.zip
+          key: worker-${{ hashFiles('services/worker/**', 'scripts/build/worker.sh') }}
 
       - uses: aws-actions/configure-aws-credentials@v5
         with:
@@ -76,6 +91,12 @@ jobs:
             --overwrite
           rm -f /tmp/cloudfront_private_key.pem
 
+      - name: Cache Terraform providers
+        uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-providers-prod-${{ hashFiles('infra/envs/prod/.terraform.lock.hcl') }}
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.17.2
@@ -88,6 +109,8 @@ jobs:
           TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
         run: |
+          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
           terraform init -input=false \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
             -backend-config="key=envs/prod/terraform.tfstate" \
