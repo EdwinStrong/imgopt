@@ -278,3 +278,335 @@ fn env_usize(name: &str, default: usize) -> usize {
         .and_then(|value| value.parse().ok())
         .unwrap_or(default)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::io::Cursor;
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+    use imgopt_adapters::{JobStore, ObjectStore};
+    use imgopt_domain::{
+        Claim, JobSnapshot, JobStage, JobStatus, Limits, OutputVariant, SourceMeta,
+    };
+
+    #[derive(Default)]
+    struct FakeJobs {
+        job: Mutex<Option<JobSnapshot>>,
+        skip_claim: bool,
+        released: Mutex<bool>,
+        failed: Mutex<Option<(String, String)>>,
+        variants: Mutex<Vec<OutputVariant>>,
+        stages: Mutex<Vec<JobStage>>,
+    }
+
+    impl FakeJobs {
+        fn pending(id: uuid::Uuid, bytes: usize) -> Self {
+            let job = JobSnapshot {
+                id,
+                status: JobStatus::PendingUpload,
+                source: SourceMeta {
+                    key: format!("uploads/{id}/original"),
+                    content_type: ContentType::Png,
+                    bytes,
+                    filename: "test.png".to_string(),
+                },
+                attempts: 0,
+            };
+            Self {
+                job: Mutex::new(Some(job)),
+                ..Self::default()
+            }
+        }
+
+        fn with_status(self, status: JobStatus) -> Self {
+            if let Some(job) = self.job.lock().expect("job").as_mut() {
+                job.status = status;
+            }
+            self
+        }
+
+        fn skip_claim(self) -> Self {
+            Self {
+                skip_claim: true,
+                ..self
+            }
+        }
+    }
+
+    #[async_trait]
+    impl JobStore for FakeJobs {
+        async fn load(&self, _id: uuid::Uuid) -> Result<Option<JobSnapshot>, WorkerError> {
+            Ok(self.job.lock().expect("job").clone())
+        }
+
+        async fn claim(&self, _id: uuid::Uuid, _attempts: u32) -> Result<Claim, WorkerError> {
+            Ok(if self.skip_claim {
+                Claim::Skip
+            } else {
+                Claim::Claimed
+            })
+        }
+
+        async fn progress(
+            &self,
+            _id: uuid::Uuid,
+            stage: JobStage,
+            _progress: u8,
+        ) -> Result<(), WorkerError> {
+            self.stages.lock().expect("stages").push(stage);
+            Ok(())
+        }
+
+        async fn succeed(
+            &self,
+            _id: uuid::Uuid,
+            _width: u32,
+            _height: u32,
+            variants: &[OutputVariant],
+        ) -> Result<(), WorkerError> {
+            *self.variants.lock().expect("variants") = variants.to_vec();
+            Ok(())
+        }
+
+        async fn fail(
+            &self,
+            _id: uuid::Uuid,
+            code: &str,
+            message: &str,
+        ) -> Result<(), WorkerError> {
+            *self.failed.lock().expect("failed") = Some((code.to_string(), message.to_string()));
+            Ok(())
+        }
+
+        async fn release(&self, _id: uuid::Uuid) -> Result<(), WorkerError> {
+            *self.released.lock().expect("released") = true;
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeObjects {
+        objects: Mutex<HashMap<String, Vec<u8>>>,
+    }
+
+    impl FakeObjects {
+        fn with(key: &str, bytes: Vec<u8>) -> Self {
+            let mut objects = HashMap::new();
+            objects.insert(key.to_string(), bytes);
+            Self {
+                objects: Mutex::new(objects),
+            }
+        }
+
+        fn output_count(&self) -> usize {
+            self.objects
+                .lock()
+                .expect("objects")
+                .keys()
+                .filter(|key| key.starts_with("outputs/"))
+                .count()
+        }
+    }
+
+    #[async_trait]
+    impl ObjectStore for FakeObjects {
+        async fn get(&self, key: &str) -> Result<Vec<u8>, WorkerError> {
+            self.objects
+                .lock()
+                .expect("objects")
+                .get(key)
+                .cloned()
+                .ok_or_else(|| WorkerError::retryable("s3_get_failed", "object not found"))
+        }
+
+        async fn put(
+            &self,
+            key: &str,
+            body: Vec<u8>,
+            _content_type: &str,
+            _content_disposition: Option<&str>,
+        ) -> Result<(), WorkerError> {
+            self.objects
+                .lock()
+                .expect("objects")
+                .insert(key.to_string(), body);
+            Ok(())
+        }
+    }
+
+    fn png_fixture() -> Vec<u8> {
+        let image = image::RgbImage::from_fn(64, 64, |x, y| {
+            image::Rgb([(x % 255) as u8, (y % 255) as u8, 90])
+        });
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(image)
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .expect("fixture");
+        bytes
+    }
+
+    fn event_body(key: &str) -> String {
+        serde_json::json!({
+            "Records": [{
+                "eventVersion": "2.0",
+                "eventSource": "aws:s3",
+                "awsRegion": "us-east-1",
+                "eventTime": "2026-11-30T00:00:00.000Z",
+                "eventName": "ObjectCreated:Put",
+                "userIdentity": { "principalId": "EXAMPLE" },
+                "requestParameters": { "sourceIPAddress": "127.0.0.1" },
+                "responseElements": {
+                    "x-amz-request-id": "request",
+                    "x-amz-id-2": "request-2"
+                },
+                "s3": {
+                    "s3SchemaVersion": "1.0",
+                    "configurationId": "test",
+                    "bucket": {
+                        "name": "uploads",
+                        "ownerIdentity": { "principalId": "EXAMPLE" },
+                        "arn": "arn:aws:s3:::uploads"
+                    },
+                    "object": {
+                        "key": key,
+                        "size": 1,
+                        "versionId": "version",
+                        "eTag": "etag",
+                        "sequencer": "sequencer"
+                    }
+                }
+            }]
+        })
+        .to_string()
+    }
+
+    fn app(jobs: std::sync::Arc<FakeJobs>, objects: std::sync::Arc<FakeObjects>) -> App {
+        App {
+            jobs,
+            uploads: objects.clone(),
+            outputs: objects,
+            limits: Limits::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn success_writes_all_variants_and_marks_the_job() {
+        let id = uuid::Uuid::new_v4();
+        let source = png_fixture();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, source.len()));
+        let objects = std::sync::Arc::new(FakeObjects::with(&key, source));
+
+        let outcome = process_record(
+            &app(jobs.clone(), objects.clone()),
+            Some(&event_body(&key)),
+            1,
+        )
+        .await
+        .expect("record");
+
+        assert_eq!(outcome, Outcome::Done);
+        assert_eq!(objects.output_count(), 3);
+        assert_eq!(jobs.variants.lock().expect("variants").len(), 3);
+        assert!(jobs.failed.lock().expect("failed").is_none());
+        assert!(!*jobs.released.lock().expect("released"));
+    }
+
+    #[tokio::test]
+    async fn finished_jobs_are_skipped_without_writes() {
+        let id = uuid::Uuid::new_v4();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, 10).with_status(JobStatus::Succeeded));
+        let objects = std::sync::Arc::new(FakeObjects::default());
+
+        let outcome = process_record(&app(jobs, objects.clone()), Some(&event_body(&key)), 1)
+            .await
+            .expect("record");
+
+        assert_eq!(outcome, Outcome::Done);
+        assert_eq!(objects.output_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn lost_claims_are_skipped_without_writes() {
+        let id = uuid::Uuid::new_v4();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, 10).skip_claim());
+        let objects = std::sync::Arc::new(FakeObjects::default());
+
+        let outcome = process_record(&app(jobs, objects.clone()), Some(&event_body(&key)), 1)
+            .await
+            .expect("record");
+
+        assert_eq!(outcome, Outcome::Done);
+        assert_eq!(objects.output_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn missing_objects_are_released_for_retry() {
+        let id = uuid::Uuid::new_v4();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, 10));
+        let objects = std::sync::Arc::new(FakeObjects::default());
+
+        let outcome = process_record(&app(jobs.clone(), objects), Some(&event_body(&key)), 1)
+            .await
+            .expect("record");
+
+        assert_eq!(outcome, Outcome::Retry);
+        assert!(*jobs.released.lock().expect("released"));
+        assert!(jobs.failed.lock().expect("failed").is_none());
+    }
+
+    #[tokio::test]
+    async fn exhausted_retries_fail_the_job() {
+        let id = uuid::Uuid::new_v4();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, 10));
+        let objects = std::sync::Arc::new(FakeObjects::default());
+
+        let outcome = process_record(&app(jobs.clone(), objects), Some(&event_body(&key)), 3)
+            .await
+            .expect("record");
+
+        assert_eq!(outcome, Outcome::Retry);
+        let failed = jobs.failed.lock().expect("failed").clone();
+        assert_eq!(failed.expect("failure").0, "s3_get_failed");
+    }
+
+    #[tokio::test]
+    async fn permanent_image_errors_fail_the_job_once() {
+        let id = uuid::Uuid::new_v4();
+        let key = format!("uploads/{id}/original");
+        let jobs = std::sync::Arc::new(FakeJobs::pending(id, 10));
+        let objects = std::sync::Arc::new(FakeObjects::with(&key, b"not a png".to_vec()));
+
+        let outcome = process_record(&app(jobs.clone(), objects), Some(&event_body(&key)), 1)
+            .await
+            .expect("record");
+
+        assert_eq!(outcome, Outcome::Done);
+        let failed = jobs.failed.lock().expect("failed").clone();
+        assert_eq!(failed.expect("failure").0, "unsupported_image");
+    }
+
+    #[tokio::test]
+    async fn unrelated_keys_and_invalid_bodies_are_ignored() {
+        let jobs = std::sync::Arc::new(FakeJobs::default());
+        let objects = std::sync::Arc::new(FakeObjects::default());
+        let app = app(jobs, objects);
+
+        let outcome = process_record(&app, Some(&event_body("uploads/not-a-uuid/original")), 1)
+            .await
+            .expect("record");
+        assert_eq!(outcome, Outcome::Done);
+
+        let error = process_record(&app, Some("not json"), 1)
+            .await
+            .expect_err("invalid body");
+        assert_eq!(error.code, "invalid_s3_event");
+    }
+}
