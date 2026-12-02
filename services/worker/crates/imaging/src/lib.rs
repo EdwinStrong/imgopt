@@ -81,6 +81,17 @@ pub fn process(
     let started = Instant::now();
     limits.validate_bytes(bytes.len())?;
 
+    // rav1d 1.1.0 panics on some malformed AVIFs from inside an FFI callback;
+    // that panic cannot unwind across the boundary, so catch_unwind is not
+    // enough. Reject AVIF input until the decoder is patched upstream. AVIF
+    // remains an output variant.
+    if declared == ContentType::Avif {
+        return Err(WorkerError::permanent(
+            "unsupported_image",
+            "AVIF input is temporarily unavailable while the decoder crash is fixed.",
+        ));
+    }
+
     let detected = detect_mime(bytes).ok_or_else(|| {
         WorkerError::permanent(
             "unsupported_image",
@@ -253,6 +264,19 @@ fn decode(
 }
 
 fn decode_avif(bytes: &[u8]) -> Result<DynamicImage, WorkerError> {
+    // Best-effort containment for Rust-level panics. rav1d 1.1.0's on_error
+    // panic unwraps frame_hdr from inside an FFI callback and cannot unwind,
+    // so process() rejects AVIF input until the decoder is patched upstream.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode_avif_inner(bytes))) {
+        Ok(result) => result,
+        Err(_) => Err(WorkerError::permanent(
+            "invalid_image",
+            "The image could not be decoded.",
+        )),
+    }
+}
+
+fn decode_avif_inner(bytes: &[u8]) -> Result<DynamicImage, WorkerError> {
     let decoded = AvifDecoder::from_avif(bytes)
         .and_then(|decoder| decoder.to_image())
         .map_err(|error| WorkerError::permanent("invalid_image", error.to_string()))?;
@@ -568,13 +592,20 @@ fn encode_avif(image: &DynamicImage, quality: f32, speed: u8) -> Result<Vec<u8>,
     Ok(encoded.avif_file)
 }
 
-/// Removes EXIF and ICC from the original container without re-encoding pixels.
+/// Removes EXIF, ICC, comments, XMP and IPTC from the original container
+/// without re-encoding pixels.
 fn strip_metadata(bytes: &[u8], content_type: ContentType) -> Option<Vec<u8>> {
     match content_type {
         ContentType::Jpeg => {
             let mut image = Jpeg::from_bytes(Bytes::copy_from_slice(bytes)).ok()?;
             image.set_exif(None);
             image.set_icc_profile(None);
+            // img-parts only exposes EXIF/ICC helpers; drop the remaining
+            // metadata segments explicitly. APP0 (JFIF) and APP14 (Adobe
+            // color transform) are required to decode the pixels correctly.
+            for marker in [0xE1, 0xE2, 0xEC, 0xED, 0xFE] {
+                image.remove_segments_by_marker(marker);
+            }
             let mut output = Vec::new();
             image.encoder().write_to(&mut output).ok()?;
             Some(output)
@@ -583,6 +614,9 @@ fn strip_metadata(bytes: &[u8], content_type: ContentType) -> Option<Vec<u8>> {
             let mut image = Png::from_bytes(Bytes::copy_from_slice(bytes)).ok()?;
             image.set_exif(None);
             image.set_icc_profile(None);
+            for kind in [*b"tEXt", *b"iTXt", *b"zTXt", *b"eXIf", *b"iCCP", *b"tIME"] {
+                image.remove_chunks_by_type(kind);
+            }
             let mut output = Vec::new();
             image.encoder().write_to(&mut output).ok()?;
             Some(output)
@@ -591,6 +625,9 @@ fn strip_metadata(bytes: &[u8], content_type: ContentType) -> Option<Vec<u8>> {
             let mut image = WebP::from_bytes(Bytes::copy_from_slice(bytes)).ok()?;
             image.set_exif(None);
             image.set_icc_profile(None);
+            for id in [*b"EXIF", *b"XMP ", *b"ICCP"] {
+                image.remove_chunks_by_id(id);
+            }
             let mut output = Vec::new();
             image.encoder().write_to(&mut output).ok()?;
             Some(output)

@@ -51,7 +51,10 @@ uuid = { version = "1", features = ["serde", "v4"] }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
-panic = "abort"
+# Unwind so Rust-level decoder panics can be caught. rav1d's FFI callback
+# panic cannot cross the boundary; process() rejects AVIF input until the
+# decoder is patched upstream.
+panic = "unwind"
 
 # Image codecs are unusably slow when compiled without optimizations. Tests
 # exercise the real encoders, so build only these dependencies optimized.
