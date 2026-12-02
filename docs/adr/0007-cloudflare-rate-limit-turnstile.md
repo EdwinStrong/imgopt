@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
+- Amended: 2026-12-02
 
 ## Context
 
@@ -12,9 +13,11 @@ without a user account. The Free plan allows one rate-limit rule per zone.
 ## Decision
 
 - One rate-limit rule matches `POST /api/v1/uploads`, counts `ip.src`, and
-  blocks for 60 s after 10 requests in 60 s. The Free plan allows one rule per
-  zone, so the dev environment leaves it disabled and prod owns it; the app-level
-  counter still runs in both.
+  blocks for 60 s after 10 requests in 60 s. Dev runs the same rule as prod so
+  the deployed environment mirrors production, and the app-level counter still
+  runs in both. The Free plan allows one rule per zone, so the shared
+  `edwinpacheco.me` zone needs a single hostname-scoped rule (or separate dev
+  and prod zones) before prod is deployed.
 - A managed Turnstile widget is created by Terraform; the API verifies the token
   server-side against `siteverify` with a 3 s timeout and fails closed.
 - The app also keeps a DynamoDB fixed-window counter (20/hour per hashed IP) so
@@ -32,5 +35,9 @@ without a user account. The Free plan allows one rate-limit rule per zone.
   key explicitly does **not** follow this path.
 - Rate-limit counters do not store plain IPs; they store SHA-256 digests with a
   short TTL.
+- Because dev and prod share `edwinpacheco.me`, only one Terraform stack may
+  manage the zone's `http_ratelimit` ruleset. Deploying prod requires
+  consolidating the rule with a hostname condition or moving dev to its own
+  zone.
 - A Cloudflare outage that affects Turnstile fails closed; the UI shows a
   retryable error instead of accepting unverified uploads.

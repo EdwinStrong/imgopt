@@ -33,6 +33,7 @@ $env:TF_VAR_github_repo = $env:GITHUB_REPO
 $env:TF_VAR_budget_alert_email = $env:BUDGET_ALERT_EMAIL
 $env:TF_VAR_alert_email = $env:BUDGET_ALERT_EMAIL
 $env:TF_VAR_turnstile_manage = $env:TURNSTILE_MANAGE_IN_TERRAFORM
+$env:TF_VAR_rate_limit_enabled = $env:CLOUDFLARE_RATE_LIMIT_ENABLED
 $env:TF_VAR_rate_limit_requests = $env:CLOUDFLARE_RATE_LIMIT_REQUESTS
 $env:TF_VAR_rate_limit_period_seconds = $env:CLOUDFLARE_RATE_LIMIT_PERIOD_SECONDS
 $env:TF_VAR_rate_limit_mitigation_seconds = $env:CLOUDFLARE_RATE_LIMIT_MITIGATION_SECONDS
