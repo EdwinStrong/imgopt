@@ -82,12 +82,12 @@ variable "rate_limit_requests" {
 
 variable "rate_limit_period_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "rate_limit_mitigation_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "alert_email" {

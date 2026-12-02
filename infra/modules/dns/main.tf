@@ -87,6 +87,9 @@ resource "aws_ssm_parameter" "turnstile_secret" {
   tags        = local.tags
 }
 
+# The Free plan allows one rule, a 10 s counting window, a 10 s mitigation
+# timeout, and path-only expressions. The app-level counter covers the longer
+# window, so this rule only has to stop bursts at the edge.
 resource "cloudflare_ruleset" "upload_rate_limit" {
   count = var.rate_limit_enabled ? 1 : 0
 
@@ -99,9 +102,9 @@ resource "cloudflare_ruleset" "upload_rate_limit" {
   rules = [
     {
       action      = "block"
-      description = "POST /api/v1/uploads per IP"
+      description = "/api/v1/uploads per IP"
       enabled     = true
-      expression  = "(http.request.method eq \"POST\" and http.request.uri.path eq \"/api/v1/uploads\")"
+      expression  = "(http.request.uri.path eq \"/api/v1/uploads\")"
 
       action_parameters = {
         response = {
