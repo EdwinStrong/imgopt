@@ -12,13 +12,16 @@ without a user account. The Free plan allows one rate-limit rule per zone.
 
 ## Decision
 
-- One rate-limit rule matches `POST /api/v1/uploads`, counts per `ip.src` and
-  `cf.colo.id`, and blocks for 60 s after 10 requests in 60 s. Dev runs the same
-  rule as prod so
-  the deployed environment mirrors production, and the app-level counter still
-  runs in both. The Free plan allows one rule per zone, so the shared
-  `edwinpacheco.me` zone needs a single hostname-scoped rule (or separate dev
-  and prod zones) before prod is deployed.
+- One rate-limit rule matches the `/api/v1/uploads` path, counts per `ip.src`
+  (Cloudflare requires `cf.colo.id` as the colocation bucket), and blocks for
+  10 s after 10 requests in 10 s. Dev runs the same rule as prod so the deployed
+  environment mirrors production, and the app-level counter still runs in both.
+  The Free plan only allows a 10 s counting period and a 10 s mitigation
+  timeout, so the app-level hourly counter remains the protection against
+  sustained abuse. Free also restricts the rule expression to path fields, so
+  the rule matches every method on that path. The Free plan allows one rule per
+  zone, so the shared `edwinpacheco.me` zone needs a single rule (or separate
+  dev and prod zones) before prod is deployed.
 - A managed Turnstile widget is created by Terraform; the API verifies the token
   server-side against `siteverify` with a 3 s timeout and fails closed.
 - The app also keeps a DynamoDB fixed-window counter (20/hour per hashed IP) so
