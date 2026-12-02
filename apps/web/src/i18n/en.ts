@@ -39,6 +39,7 @@ export const en: Dictionary = {
     change: "Change",
     remove: "Remove",
     submit: "Optimize image",
+    verifying: "Verifying…",
     cancel: "Cancel",
     secure: "Protected by Cloudflare Turnstile.",
     turnstileError: "Verification is unavailable. Reload the page and try again.",
