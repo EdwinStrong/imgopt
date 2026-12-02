@@ -6,6 +6,9 @@ members = [
   "crates/adapters",
   "crates/lambda",
   "crates/cli",
+  "crates/ocr-domain",
+  "crates/ocr",
+  "crates/ocr-cli",
 ]
 
 [workspace.package]
@@ -33,7 +36,9 @@ infer = "0.22"
 jpeg-encoder = "0.7"
 kamadak-exif = "0.6"
 lambda_runtime = "1.5"
+liteparse = { version = "=2.21.5", default-features = false }
 moxcms = "0.9"
+oar-ocr = { version = "=0.10.3", default-features = false, features = ["simd"] }
 oxipng = "10.2"
 # Keep the AVIF encoder pure Rust: the `asm` feature needs NASM on the host.
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
@@ -41,6 +46,7 @@ rgb = "0.8"
 ssimulacra2 = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing = "0.1"

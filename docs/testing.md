@@ -106,6 +106,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
+The workspace now includes the OCR crates, which need PDFium and ONNX
+Runtime at build time. CI installs them with
+`bash scripts/ocr/setup-native-libs.sh "$RUNNER_TEMP/ocr-native" >> "$GITHUB_ENV"`
+and pre-creates the `ort-sys` target directories. Locally, use the Docker image
+in [`ocr.md`](ocr.md) instead of installing the native libraries on the host.
+
 Current coverage:
 
 - `imgopt-domain`: 4 tests for job transitions and value objects.
@@ -116,6 +122,18 @@ Current coverage:
   failures.
 - `imgopt-imaging --test quality`: the SSIMULACRA2/size envelope described in
   [`architecture/image-quality.md`](architecture/image-quality.md).
+- `imgopt-ocr-domain`: 8 unit tests for limits, magic bytes, Markdown,
+  non-finite confidence and the JSON field contract.
+- `imgopt-ocr`: 13 unit/component tests for routing, page order, limits, EXIF
+  orientation, confidence and error mapping.
+- `imgopt-ocr --test liteparse`: 5 ignored integration tests over the local BOE
+  and Quixote corpus, including a real PP-OCRv6 tiny run. They require
+  `IMGOPT_OCR_CORPUS` / `IMGOPT_OCR_MODELS`.
+- `imgopt-ocr --test performance`: ignored 20-page release envelope.
+
+The OCR crates need PDFium and ONNX Runtime, so their Rust builds and tests run
+in `docker/local/ocr-build/Dockerfile`. The exact commands, corpus mounts and
+AL2023 artifact build are in [`ocr.md`](ocr.md).
 
 On Windows, the GNU toolchain and WinLibs (GCC/NASM) must be on `PATH`:
 

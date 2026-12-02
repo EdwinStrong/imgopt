@@ -74,6 +74,11 @@ jobs:
         with:
           workspaces: services/worker
       - run: cargo fmt --all --check
+      - name: Install OCR native libraries
+        working-directory: .
+        run: bash scripts/ocr/setup-native-libs.sh "$RUNNER_TEMP/ocr-native" >> "$GITHUB_ENV"
+      - name: Prepare ort-sys target directories
+        run: mkdir -p target/debug/examples target/debug/build/examples target/debug/build/deps
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
