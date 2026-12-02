@@ -12,8 +12,9 @@ without a user account. The Free plan allows one rate-limit rule per zone.
 
 ## Decision
 
-- One rate-limit rule matches `POST /api/v1/uploads`, counts `ip.src`, and
-  blocks for 60 s after 10 requests in 60 s. Dev runs the same rule as prod so
+- One rate-limit rule matches `POST /api/v1/uploads`, counts per `ip.src` and
+  `cf.colo.id`, and blocks for 60 s after 10 requests in 60 s. Dev runs the same
+  rule as prod so
   the deployed environment mirrors production, and the app-level counter still
   runs in both. The Free plan allows one rule per zone, so the shared
   `edwinpacheco.me` zone needs a single hostname-scoped rule (or separate dev

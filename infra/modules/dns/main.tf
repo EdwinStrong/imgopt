@@ -112,7 +112,7 @@ resource "cloudflare_ruleset" "upload_rate_limit" {
       }
 
       ratelimit = {
-        characteristics     = ["ip.src"]
+        characteristics     = ["ip.src", "cf.colo.id"]
         period              = var.rate_limit_period_seconds
         requests_per_period = var.rate_limit_requests
         mitigation_timeout  = var.rate_limit_mitigation_seconds
