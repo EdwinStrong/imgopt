@@ -70,9 +70,9 @@ variable "manage_zone_settings" {
 }
 
 variable "rate_limit_enabled" {
-  description = "Dev leaves the zone's single Free-plan rate-limit rule for prod; the app counter still runs."
+  description = "Enable the zone's Cloudflare upload rate-limit rule so dev mirrors prod. The Free plan allows one rule per zone."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "rate_limit_requests" {
