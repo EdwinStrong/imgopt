@@ -68,6 +68,20 @@ RUN --mount=type=cache,target=/opt/cargo/registry \
   && cp /opt/pdfium/lib/libpdfium.so /out/ \
   && ln -s "libonnxruntime.so.$ORT_VERSION" /out/libonnxruntime.so.1
 
+# The OCR Lambda shares the same pinned native libraries but ships a
+# `bootstrap` binary at the ZIP root instead of the CLI.
+FROM build AS lambda
+
+RUN --mount=type=cache,target=/opt/cargo/registry \
+    --mount=type=cache,target=/src/services/worker/target \
+    mkdir -p target/release/examples target/release/build/examples target/release/build/deps \
+  && cargo build --locked --release -p imgopt-ocr-lambda \
+  && mkdir -p /lambda \
+  && cp target/release/bootstrap /lambda/ \
+  && cp /opt/onnxruntime/lib/libonnxruntime.so.$ORT_VERSION /lambda/libonnxruntime.so.1 \
+  && cp /opt/onnxruntime/lib/libonnxruntime_providers_shared.so /lambda/ \
+  && cp /opt/pdfium/lib/libpdfium.so /lambda/
+
 FROM amazonlinux:2023
 
 RUN dnf install -y ca-certificates libgomp libstdc++ \

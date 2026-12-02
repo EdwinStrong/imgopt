@@ -184,6 +184,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
       days_after_initiation = 1
     }
   }
+
+  rule {
+    id     = "expire-ocr-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "ocr/uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "outputs" {

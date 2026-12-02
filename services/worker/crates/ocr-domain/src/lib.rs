@@ -9,6 +9,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub mod job;
+
 /// Version of the OCR JSON schema. Bump it when a field changes meaning or a
 /// field is removed; additive optional fields do not need a bump.
 pub const SCHEMA_VERSION: &str = "1";
@@ -53,6 +55,16 @@ impl OcrContentType {
             return Some(Self::Jpeg);
         }
         None
+    }
+
+    /// Parse one of the MIME types accepted by this pipeline.
+    pub fn from_mime(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "application/pdf" => Some(Self::Pdf),
+            "image/png" => Some(Self::Png),
+            "image/jpeg" | "image/jpg" => Some(Self::Jpeg),
+            _ => None,
+        }
     }
 
     /// MIME type recorded in the result document.

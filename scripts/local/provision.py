@@ -38,6 +38,12 @@ JOBS_QUEUE = "imgopt-jobs-local"
 JOBS_DLQ = "imgopt-jobs-dlq-local"
 WORKER_FUNCTION = "imgopt-worker-local"
 WORKER_ROLE = "imgopt-worker-local"
+
+OCR_JOBS_TABLE = "imgopt-ocr-jobs-local"
+OCR_QUEUE = "imgopt-ocr-jobs-local"
+OCR_DLQ = "imgopt-ocr-jobs-dlq-local"
+OCR_FUNCTION = "imgopt-ocr-worker-local"
+OCR_ROLE = "imgopt-ocr-worker-local"
 KEY_PAIR_ID = "K-LOCAL"
 KEY_PARAM = "/imgopt/local/cloudfront/private_key"
 TURNSTILE_PARAM = "/imgopt/local/turnstile/secret"
@@ -118,9 +124,9 @@ def ensure_buckets(s3) -> None:
     log("  uploads CORS configured")
 
 
-def ensure_jobs_table(dynamodb) -> None:
+def ensure_table(dynamodb, name: str) -> None:
     try:
-        dynamodb.describe_table(TableName=JOBS_TABLE)
+        dynamodb.describe_table(TableName=name)
         return
     except ClientError as error:
         code = str(error.response.get("Error", {}).get("Code", ""))
@@ -128,7 +134,7 @@ def ensure_jobs_table(dynamodb) -> None:
             raise
 
     dynamodb.create_table(
-        TableName=JOBS_TABLE,
+        TableName=name,
         KeySchema=[
             {"AttributeName": "PK", "KeyType": "HASH"},
             {"AttributeName": "SK", "KeyType": "RANGE"},
@@ -140,17 +146,17 @@ def ensure_jobs_table(dynamodb) -> None:
         BillingMode="PAY_PER_REQUEST",
     )
     dynamodb.get_waiter("table_exists").wait(
-        TableName=JOBS_TABLE,
+        TableName=name,
         WaiterConfig={"Delay": 1, "MaxAttempts": 60},
     )
     try:
         dynamodb.update_time_to_live(
-            TableName=JOBS_TABLE,
+            TableName=name,
             TimeToLiveSpecification={"Enabled": True, "AttributeName": "expiresAt"},
         )
     except ClientError as error:
-        log(f"  warning: TTL could not be enabled: {error}")
-    log(f"  created table {JOBS_TABLE}")
+        log(f"  warning: TTL could not be enabled for {name}: {error}")
+    log(f"  created table {name}")
 
 
 def ensure_queue(sqs, name: str, attributes: dict[str, str]) -> tuple[str, str]:
@@ -161,18 +167,25 @@ def ensure_queue(sqs, name: str, attributes: dict[str, str]) -> tuple[str, str]:
     return url, arn
 
 
-def ensure_queues(sqs, uploads_arn: str) -> tuple[str, str, str]:
+def ensure_queues(
+    sqs,
+    uploads_arn: str,
+    *,
+    queue_name: str = JOBS_QUEUE,
+    dlq_name: str = JOBS_DLQ,
+    visibility_timeout: int = 720,
+) -> tuple[str, str, str]:
     dlq_url, dlq_arn = ensure_queue(
         sqs,
-        JOBS_DLQ,
+        dlq_name,
         {"MessageRetentionPeriod": "345600", "VisibilityTimeout": "30"},
     )
     queue_url, queue_arn = ensure_queue(
         sqs,
-        JOBS_QUEUE,
+        queue_name,
         {
             "MessageRetentionPeriod": "345600",
-            "VisibilityTimeout": "720",
+            "VisibilityTimeout": str(visibility_timeout),
             "RedrivePolicy": json.dumps({"deadLetterTargetArn": dlq_arn, "maxReceiveCount": 3}),
         },
     )
@@ -201,25 +214,35 @@ def ensure_queues(sqs, uploads_arn: str) -> tuple[str, str, str]:
     except ClientError as error:
         log(f"  warning: queue policy not accepted: {error}")
 
-    log(f"  queues ready: {JOBS_QUEUE} / {JOBS_DLQ}")
+    log(f"  queues ready: {queue_name} / {dlq_name}")
     return queue_url, queue_arn, dlq_url
 
 
-def ensure_notification(s3, queue_arn: str) -> None:
+def ensure_notifications(s3, jobs_queue_arn: str, ocr_queue_arn: str) -> None:
     s3.put_bucket_notification_configuration(
         Bucket=UPLOADS_BUCKET,
         NotificationConfiguration={
             "QueueConfigurations": [
                 {
                     "Id": "imgopt-jobs-local",
-                    "QueueArn": queue_arn,
+                    "QueueArn": jobs_queue_arn,
                     "Events": ["s3:ObjectCreated:*"],
                     "Filter": {"Key": {"FilterRules": [{"Name": "prefix", "Value": "uploads/"}]}},
-                }
+                },
+                {
+                    "Id": "imgopt-ocr-jobs-local",
+                    "QueueArn": ocr_queue_arn,
+                    "Events": ["s3:ObjectCreated:*"],
+                    "Filter": {
+                        "Key": {
+                            "FilterRules": [{"Name": "prefix", "Value": "ocr/uploads/"}]
+                        }
+                    },
+                },
             ]
         },
     )
-    log("  S3 -> SQS notification configured")
+    log("  S3 -> SQS notifications configured for images and OCR")
 
 
 def ensure_keys(keys_dir: Path) -> tuple[Path, Path, str]:
@@ -298,7 +321,7 @@ def upload_site(s3, site_dir: Path) -> int:
     return uploaded
 
 
-def ensure_worker_role(iam) -> str:
+def ensure_lambda_role(iam, *, role_name: str, statements: list[dict[str, Any]]) -> str:
     trust = {
         "Version": "2012-10-17",
         "Statement": [
@@ -311,20 +334,34 @@ def ensure_worker_role(iam) -> str:
     }
     try:
         role = iam.create_role(
-            RoleName=WORKER_ROLE,
+            RoleName=role_name,
             AssumeRolePolicyDocument=json.dumps(trust),
         )
         role_arn = role["Role"]["Arn"]
-        log(f"  created IAM role {WORKER_ROLE}")
+        log(f"  created IAM role {role_name}")
     except ClientError as error:
         code = str(error.response.get("Error", {}).get("Code", ""))
         if code not in {"EntityAlreadyExists", "EntityAlreadyExistsException"}:
             raise
-        role_arn = iam.get_role(RoleName=WORKER_ROLE)["Role"]["Arn"]
+        role_arn = iam.get_role(RoleName=role_name)["Role"]["Arn"]
 
-    policy = {
-        "Version": "2012-10-17",
-        "Statement": [
+    policy = {"Version": "2012-10-17", "Statement": statements}
+    try:
+        iam.put_role_policy(
+            RoleName=role_name,
+            PolicyName=f"{role_name}-policy",
+            PolicyDocument=json.dumps(policy),
+        )
+    except ClientError as error:
+        log(f"  warning: inline policy for {role_name} not accepted: {error}")
+    return role_arn
+
+
+def ensure_worker_role(iam) -> str:
+    return ensure_lambda_role(
+        iam,
+        role_name=WORKER_ROLE,
+        statements=[
             {
                 "Effect": "Allow",
                 "Action": ["s3:GetObject"],
@@ -353,16 +390,43 @@ def ensure_worker_role(iam) -> str:
                 ),
             },
         ],
-    }
-    try:
-        iam.put_role_policy(
-            RoleName=WORKER_ROLE,
-            PolicyName="imgopt-worker-local",
-            PolicyDocument=json.dumps(policy),
-        )
-    except ClientError as error:
-        log(f"  warning: worker inline policy not accepted: {error}")
-    return role_arn
+    )
+
+
+def ensure_ocr_role(iam) -> str:
+    return ensure_lambda_role(
+        iam,
+        role_name=OCR_ROLE,
+        statements=[
+            {
+                "Effect": "Allow",
+                "Action": ["s3:GetObject"],
+                "Resource": f"arn:aws:s3:::{UPLOADS_BUCKET}/ocr/uploads/*",
+            },
+            {
+                "Effect": "Allow",
+                "Action": ["s3:PutObject"],
+                "Resource": f"arn:aws:s3:::{OUTPUTS_BUCKET}/outputs/ocr/*",
+            },
+            {
+                "Effect": "Allow",
+                "Action": ["dynamodb:GetItem", "dynamodb:UpdateItem"],
+                "Resource": f"arn:aws:dynamodb:{REGION}:{ACCOUNT_ID}:table/{OCR_JOBS_TABLE}",
+            },
+            {
+                "Effect": "Allow",
+                "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+                "Resource": f"arn:aws:sqs:{REGION}:{ACCOUNT_ID}:{OCR_QUEUE}",
+            },
+            {
+                "Effect": "Allow",
+                "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+                "Resource": (
+                    f"arn:aws:logs:{REGION}:{ACCOUNT_ID}:log-group:/aws/lambda/{OCR_FUNCTION}:*"
+                ),
+            },
+        ],
+    )
 
 
 def worker_environment() -> dict[str, str]:
@@ -383,28 +447,55 @@ def worker_environment() -> dict[str, str]:
     }
 
 
-def deployment_code(s3, worker_zip: Path) -> dict[str, Any]:
-    payload = worker_zip.read_bytes()
+def ocr_environment() -> dict[str, str]:
+    environment = worker_environment()
+    environment.update(
+        {
+            "OCR_JOBS_TABLE": OCR_JOBS_TABLE,
+            "OCR_MODELS_DIR": "/var/task/models",
+            "OCR_MODEL_SIZE": os.environ.get("IMGOPT_OCR_MODEL_SIZE", "small"),
+            "OCR_THREADS": "2",
+            "OCR_DPI": "300",
+            "OCR_DET_LIMIT": "960",
+            "RUST_LOG": "info,ort=warn,oar_ocr=warn",
+            "LD_LIBRARY_PATH": "/var/task",
+            "PDFIUM_LIB_PATH": "/var/task",
+        }
+    )
+    return environment
+
+
+def deployment_code(s3, zip_path: Path, s3_key: str) -> dict[str, Any]:
+    payload = zip_path.read_bytes()
     if len(payload) <= 50 * 1024 * 1024:
         return {"ZipFile": payload}
 
-    key = "lambda/worker.zip"
-    s3.put_object(Bucket=UPLOADS_BUCKET, Key=key, Body=payload)
-    log("  worker zip is larger than 50 MiB; using S3 code")
-    return {"S3Bucket": UPLOADS_BUCKET, "S3Key": key}
+    s3.put_object(Bucket=UPLOADS_BUCKET, Key=s3_key, Body=payload)
+    log(f"  {zip_path.name} is larger than 50 MiB; using S3 code")
+    return {"S3Bucket": UPLOADS_BUCKET, "S3Key": s3_key}
 
 
-def ensure_worker(lam, iam, s3, worker_zip: Path | None) -> str | None:
-    role_arn = ensure_worker_role(iam)
-    if worker_zip is None or not worker_zip.is_file():
-        log(f"  warning: worker artifact {worker_zip} not found; skipping Lambda")
+def ensure_function(
+    lam,
+    s3,
+    *,
+    role_arn: str,
+    artifact: Path | None,
+    function_name: str,
+    description: str,
+    timeout: int,
+    environment: dict[str, str],
+    s3_key: str,
+) -> str | None:
+    if artifact is None or not artifact.is_file():
+        log(f"  warning: artifact {artifact} not found; skipping Lambda {function_name}")
         return None
 
-    code = deployment_code(s3, worker_zip)
-    environment = {"Variables": worker_environment()}
+    code = deployment_code(s3, artifact, s3_key)
+    env = {"Variables": environment}
 
     try:
-        lam.get_function(FunctionName=WORKER_FUNCTION)
+        lam.get_function(FunctionName=function_name)
         exists = True
     except ClientError as error:
         code_name = str(error.response.get("Error", {}).get("Code", ""))
@@ -414,57 +505,87 @@ def ensure_worker(lam, iam, s3, worker_zip: Path | None) -> str | None:
 
     if not exists:
         lam.create_function(
-            FunctionName=WORKER_FUNCTION,
-            Description="imgopt Rust image pipeline (local)",
+            FunctionName=function_name,
+            Description=description,
             Runtime="provided.al2023",
             Handler="bootstrap",
             Role=role_arn,
             Code=code,
             Architectures=["x86_64"],
             MemorySize=3008,
-            Timeout=120,
-            Environment=environment,
+            Timeout=timeout,
+            Environment=env,
         )
-        log(f"  created Lambda {WORKER_FUNCTION}")
+        log(f"  created Lambda {function_name}")
     else:
-        lam.update_function_code(FunctionName=WORKER_FUNCTION, **code)
+        lam.update_function_code(FunctionName=function_name, **code)
         lam.update_function_configuration(
-            FunctionName=WORKER_FUNCTION,
+            FunctionName=function_name,
             Runtime="provided.al2023",
             Handler="bootstrap",
             Role=role_arn,
             MemorySize=3008,
-            Timeout=120,
-            Environment=environment,
+            Timeout=timeout,
+            Environment=env,
         )
-        log(f"  updated Lambda {WORKER_FUNCTION}")
+        log(f"  updated Lambda {function_name}")
 
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        configuration = lam.get_function(FunctionName=WORKER_FUNCTION)["Configuration"]
+        configuration = lam.get_function(FunctionName=function_name)["Configuration"]
         if configuration.get("State", "Active") == "Active" and configuration.get(
             "LastUpdateStatus", "Successful"
         ) in {"Successful", None}:
             return configuration["FunctionArn"]
         time.sleep(1)
-    raise RuntimeError("Lambda did not become Active")
+    raise RuntimeError(f"Lambda {function_name} did not become Active")
 
 
-def ensure_event_source_mapping(lam, queue_arn: str) -> None:
+def ensure_worker(lam, iam, s3, worker_zip: Path | None) -> str | None:
+    role_arn = ensure_worker_role(iam)
+    return ensure_function(
+        lam,
+        s3,
+        role_arn=role_arn,
+        artifact=worker_zip,
+        function_name=WORKER_FUNCTION,
+        description="imgopt Rust image pipeline (local)",
+        timeout=120,
+        environment=worker_environment(),
+        s3_key="lambda/worker.zip",
+    )
+
+
+def ensure_ocr_worker(lam, iam, s3, ocr_zip: Path | None) -> str | None:
+    role_arn = ensure_ocr_role(iam)
+    return ensure_function(
+        lam,
+        s3,
+        role_arn=role_arn,
+        artifact=ocr_zip,
+        function_name=OCR_FUNCTION,
+        description="imgopt local OCR pipeline (PP-OCRv6)",
+        timeout=900,
+        environment=ocr_environment(),
+        s3_key="lambda/ocr.zip",
+    )
+
+
+def ensure_event_source_mapping(lam, queue_arn: str, function_name: str) -> None:
     mappings_response = lam.list_event_source_mappings(EventSourceArn=queue_arn)
     mappings = mappings_response.get("EventSourceMappings", [])
     our = [
-        mapping for mapping in mappings if mapping.get("FunctionArn", "").endswith(WORKER_FUNCTION)
+        mapping for mapping in mappings if mapping.get("FunctionArn", "").endswith(function_name)
     ]
     if not our:
         lam.create_event_source_mapping(
             EventSourceArn=queue_arn,
-            FunctionName=WORKER_FUNCTION,
+            FunctionName=function_name,
             BatchSize=1,
             FunctionResponseTypes=["ReportBatchItemFailures"],
             Enabled=True,
         )
-        log("  created SQS event source mapping")
+        log(f"  created SQS event source mapping for {function_name}")
         return
 
     for mapping in our:
@@ -489,26 +610,29 @@ def check_state(endpoint: str, clients_map) -> int:
         except ClientError:
             log(f"  bucket {name}: MISSING")
             ok = False
-    try:
-        table = clients_map["dynamodb"].describe_table(TableName=JOBS_TABLE)["Table"]
-        log(f"  table {JOBS_TABLE}: {table['TableStatus']}")
-    except ClientError:
-        log(f"  table {JOBS_TABLE}: MISSING")
-        ok = False
-    try:
-        queues = clients_map["sqs"].list_queues(QueueNamePrefix=JOBS_QUEUE)["QueueUrls"]
-        log(f"  queue {JOBS_QUEUE}: {'ok' if queues else 'MISSING'}")
-        ok = ok and bool(queues)
-    except ClientError:
-        log(f"  queue {JOBS_QUEUE}: MISSING")
-        ok = False
-    try:
-        function = clients_map["lambda"].get_function(FunctionName=WORKER_FUNCTION)
-        configuration = function["Configuration"]
-        log(f"  lambda {WORKER_FUNCTION}: {configuration.get('State', 'unknown')}")
-    except ClientError:
-        log(f"  lambda {WORKER_FUNCTION}: MISSING")
-        ok = False
+    for name in (JOBS_TABLE, OCR_JOBS_TABLE):
+        try:
+            table = clients_map["dynamodb"].describe_table(TableName=name)["Table"]
+            log(f"  table {name}: {table['TableStatus']}")
+        except ClientError:
+            log(f"  table {name}: MISSING")
+            ok = False
+    for name in (JOBS_QUEUE, OCR_QUEUE):
+        try:
+            queues = clients_map["sqs"].list_queues(QueueNamePrefix=name)["QueueUrls"]
+            log(f"  queue {name}: {'ok' if queues else 'MISSING'}")
+            ok = ok and bool(queues)
+        except ClientError:
+            log(f"  queue {name}: MISSING")
+            ok = False
+    for name in (WORKER_FUNCTION, OCR_FUNCTION):
+        try:
+            function = clients_map["lambda"].get_function(FunctionName=name)
+            configuration = function["Configuration"]
+            log(f"  lambda {name}: {configuration.get('State', 'unknown')}")
+        except ClientError:
+            log(f"  lambda {name}: MISSING")
+            ok = False
     log(f"  endpoint {endpoint}: healthy")
     return 0 if ok else 1
 
@@ -517,11 +641,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Provision imgopt in Floci")
     parser.add_argument("--endpoint", default=os.environ.get("FLOCI_ENDPOINT", "http://floci:4566"))
     parser.add_argument("--worker-zip", default=os.environ.get("WORKER_ZIP", "/worker.zip"))
+    parser.add_argument("--ocr-zip", default=os.environ.get("OCR_ZIP", "/ocr.zip"))
     parser.add_argument("--site-dir", default=os.environ.get("SITE_DIR", "/site"))
     parser.add_argument("--keys-dir", default=os.environ.get("KEYS_DIR", "/keys"))
     parser.add_argument("--state-dir", default=os.environ.get("STATE_DIR", "/state"))
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--skip-worker", action="store_true")
+    parser.add_argument("--skip-ocr", action="store_true")
     parser.add_argument("--skip-site", action="store_true")
     parser.add_argument(
         "--keys-only",
@@ -552,16 +678,24 @@ def main() -> int:
     ensure_buckets(clients_map["s3"])
 
     log("DynamoDB")
-    ensure_jobs_table(clients_map["dynamodb"])
+    ensure_table(clients_map["dynamodb"], JOBS_TABLE)
+    ensure_table(clients_map["dynamodb"], OCR_JOBS_TABLE)
 
     log("SQS")
     queue_url, queue_arn, dlq_url = ensure_queues(
         clients_map["sqs"],
         f"arn:aws:s3:::{UPLOADS_BUCKET}",
     )
+    ocr_queue_url, ocr_queue_arn, ocr_dlq_url = ensure_queues(
+        clients_map["sqs"],
+        f"arn:aws:s3:::{UPLOADS_BUCKET}",
+        queue_name=OCR_QUEUE,
+        dlq_name=OCR_DLQ,
+        visibility_timeout=960,
+    )
 
     log("S3 notification")
-    ensure_notification(clients_map["s3"], queue_arn)
+    ensure_notifications(clients_map["s3"], queue_arn, ocr_queue_arn)
 
     log("CloudFront keys and parameters")
     _, public_key_path, private_pem = ensure_keys(Path(args.keys_dir))
@@ -588,7 +722,22 @@ def main() -> int:
             worker_zip if worker_zip.is_file() else None,
         )
         if worker_arn:
-            ensure_event_source_mapping(clients_map["lambda"], queue_arn)
+            ensure_event_source_mapping(clients_map["lambda"], queue_arn, WORKER_FUNCTION)
+
+    ocr_arn = None
+    if args.skip_ocr:
+        log("OCR worker skipped")
+    else:
+        log("OCR Lambda")
+        ocr_zip = Path(args.ocr_zip)
+        ocr_arn = ensure_ocr_worker(
+            clients_map["lambda"],
+            clients_map["iam"],
+            clients_map["s3"],
+            ocr_zip if ocr_zip.is_file() else None,
+        )
+        if ocr_arn:
+            ensure_event_source_mapping(clients_map["lambda"], ocr_queue_arn, OCR_FUNCTION)
 
     state = {
         "project": PROJECT,
@@ -605,6 +754,12 @@ def main() -> int:
         "queueArn": queue_arn,
         "workerFunction": WORKER_FUNCTION if worker_arn else None,
         "workerArn": worker_arn,
+        "ocrJobsTable": OCR_JOBS_TABLE,
+        "ocrQueueUrl": ocr_queue_url,
+        "ocrDlqUrl": ocr_dlq_url,
+        "ocrQueueArn": ocr_queue_arn,
+        "ocrWorkerFunction": OCR_FUNCTION if ocr_arn else None,
+        "ocrWorkerArn": ocr_arn,
         "keyPairId": KEY_PAIR_ID,
         "cloudfrontBaseUrl": "http://localhost:8080",
         "publicKeyPath": str(public_key_path),
@@ -616,6 +771,7 @@ def main() -> int:
     log("  site      http://localhost:8080")
     log(f"  floci     {args.endpoint}")
     log(f"  worker    {WORKER_FUNCTION if worker_arn else 'not registered'}")
+    log(f"  ocr       {OCR_FUNCTION if ocr_arn else 'not registered'}")
     return 0
 
 

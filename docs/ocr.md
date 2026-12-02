@@ -1,28 +1,31 @@
-# Local OCR pipeline (phase 1)
+# Local OCR pipeline
 
-Status: **core and CLI implemented, not wired to the API/UI/Lambda yet.**
+Status: **core, CLI, OCR Lambda, API, browser UI and the full Floci flow
+verified locally; production Terraform and licensing review pending.**
 Date: 2026-12-02
 
 ## Scope
 
-This phase turns the phase-0 engine spike into the product core:
+The OCR feature is local-first: the same Rust core runs in the CLI, in tests,
+and in a Lambda. No external OCR provider is involved.
 
 - Rust domain types and the public JSON/Markdown schema.
 - PDF routing between the text layer and OCR, page by page.
 - PDF rendering at a bounded 300 DPI through PDFium (`liteparse`).
 - Local PP-OCRv6 recognition through `oar-ocr`.
 - A CLI that processes one PDF, PNG or JPEG end to end.
+- An SQS/S3 Lambda worker, API endpoints and local Floci provisioning.
 
-The API, queue, DynamoDB, Turnstile, Lambda handler and UI remain phase 2/3
-work. The existing image pipeline and image worker are untouched.
+The existing image pipeline and image worker are untouched.
 
 ## Crates
 
 | Crate | Responsibility |
 |---|---|
-| `imgopt-ocr-domain` | Schema, limits, validation, Markdown rendering, error codes. No I/O. |
+| `imgopt-ocr-domain` | Schema, limits, validation, Markdown rendering, error codes, OCR job state. No I/O. |
 | `imgopt-ocr` | Ports, `liteparse` PDF adapter, `oar-ocr` backend, orchestration. |
 | `imgopt-ocr-cli` | `imgopt-ocr` binary: input file to JSON/Markdown. |
+| `imgopt-ocr-lambda` | `bootstrap` binary: SQS/S3 event, DynamoDB job, S3 artifacts. |
 
 The pipeline is generic over `PdfEngine` and `OcrBackend`, so component tests
 run the routing and assembly logic with fakes. The production adapters are
@@ -292,13 +295,120 @@ Docker CPU allocation varies between runs. Both are well inside the 15-minute
 Lambda limit. Render time is excluded here and remains the 12.3 s JPEG / 36.3 s
 PNG measurement from phase 0.
 
-## Open items for phase 2
+## Lambda and API (local phase 2)
 
-- Lambda event handler and artifact named `bootstrap`; queue, S3 keys, DynamoDB.
-- `/api/v1/ocr/*` endpoints, Turnstile, rate limits, presigned uploads.
-- UI pages `/es/ocr` and `/en/ocr`, polling and download.
-- Real Lambda cold start, concurrency, and artifact size with PDFium included.
+The OCR feature uses its own queue, Lambda and job table so the image worker
+contract cannot drift. It reuses the existing uploads/outputs buckets, S3
+notifications, CloudFront signing, Turnstile and rate limiting.
+
+### Keys and tables
+
+| Resource | Value |
+|---|---|
+| Upload key | `ocr/uploads/{job_id}/original` |
+| JSON artifact | `outputs/ocr/{job_id}/document.json` |
+| Markdown artifact | `outputs/ocr/{job_id}/document.md` |
+| SQS queue | `imgopt-ocr-jobs-local` (visibility 960 s, DLQ after 3 receives) |
+| DynamoDB table | `imgopt-ocr-jobs-local` (`PK=OCR_JOB#{id}`, `SK=META`) |
+
+The OCR DynamoDB item is camelCase and is written by the Python API, then
+updated with conditional writes by the Rust Lambda. The image `Job` aggregate is
+not reused.
+
+### Lambda
+
+`imgopt-ocr-lambda` is a `provided.al2023` custom runtime named `bootstrap`.
+It reads the S3 event from SQS, claims `pending_upload` with a conditional
+DynamoDB update, downloads the object, runs the same `OcrPipeline` as the CLI,
+writes both artifacts, and marks the job `succeeded`.
+
+Environment:
+
+| Variable | Default |
+|---|---|
+| `OCR_JOBS_TABLE` | `imgopt-ocr-jobs-dev` |
+| `UPLOADS_BUCKET` | `imgopt-uploads-dev` |
+| `OUTPUTS_BUCKET` | `imgopt-outputs-dev` |
+| `OCR_MODELS_DIR` | `$OAR_HOME`, then `/var/task/models` |
+| `OCR_MODEL_SIZE` | `small` (`tiny` or `small`) |
+| `OCR_THREADS` | `2` |
+| `OCR_DPI` | `300` |
+| `OCR_DET_LIMIT` | `960` |
+| `LD_LIBRARY_PATH` | `/var/task` |
+| `PDFIUM_LIB_PATH` | `/var/task` |
+
+Retries follow SQS: permanent validation/PDF errors fail the job once;
+transient I/O, render and model errors release the job and retry up to three
+receives, then fail it. The Lambda timeout is 900 s and SQS visibility is 960 s.
+
+### API
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/ocr/uploads` | Validate PDF/PNG/JPEG, verify Turnstile, rate limit, create the job and presigned POST |
+| `GET /api/v1/ocr/jobs/{job_id}` | Status, stage, progress, source, artifacts and error |
+| `GET /api/v1/ocr/jobs/{job_id}/download/json` | Signed JSON URL |
+| `GET /api/v1/ocr/jobs/{job_id}/download/markdown` | Signed Markdown URL |
+| `GET /api/v1/ocr/config` | Public limits and model preset |
+
+The API accepts only `application/pdf`, `image/png` and `image/jpeg`, with the
+same 25 MiB limit. The worker enforces 20 pages and 300 DPI. Download filenames
+are ASCII-safe and use `.md` / `.json`.
+
+### Build and run locally
+
+```powershell
+# Native OCR models are cached in .local/ocr-models (not committed).
+.\scripts\local\build-ocr.ps1
+
+# Build everything and provision Floci.
+.\scripts\local\up.ps1
+
+# Real end-to-end check (upload -> SQS -> OCR Lambda -> download).
+python scripts/local/ocr_e2e.py `
+  --file .local/ocr-corpus/prepared/boe20/page-300-010.png
+```
+
+`build-ocr.ps1` builds the `lambda` target of `docker/ocr/Dockerfile` and calls
+`scripts/ocr/package_lambda.py`. The ZIP contains `bootstrap`, the renamed
+`libonnxruntime.so.1`, the provider library, PDFium and one PP-OCRv6 model set.
+`LD_LIBRARY_PATH` and `PDFIUM_LIB_PATH` point at `/var/task`.
+
+### Local Floci verification
+
+Run on 2026-12-02 with the OCR Lambda deployed from `build/ocr.zip` into
+Floci, through the real edge/API/S3/SQS path:
+
+| Check | Result |
+|---|---|
+| Lambda invocation through SQS | passed; `imgopt-ocr-worker-local` invoked from `ocr/uploads/` |
+| Presigned upload from the API | passed; browser POST reached Floci S3 |
+| Real OCR, BOE page 10 (PNG, small) | 7.88 s, confidence 0.993, 1 page |
+| Real OCR, Quixote scan (3-page PDF, small) | 31.3 s total, confidence 0.979, 3 OCR pages |
+| Text-layer BOE PDF | 29 ms, 1 text page, no model load |
+| 21-page PDF | failed with `too_many_pages` |
+| Corrupt PDF | failed with `invalid_pdf` |
+| Signed JSON/Markdown downloads | passed through the local edge |
+| Browser (Playwright, `/es/ocr`) | passed; upload, poll and both downloads |
+| Image regression (`upload.spec`, `signed-url.spec`) | passed |
+| Artifact ZIP, small | 89.6 MiB raw / 48.5 MiB ZIP |
+
+The 48.5 MiB ZIP is still under the 50 MiB direct-Lambda limit but the margin is
+small. Keep the S3 code path (`lambda/ocr.zip`) ready for the production
+handler and dependencies.
+
+Cold start and concurrency were not measured; the local Floci Lambda is a
+single-instance check. The 3-page PDF is slower per page (10.4 s) than the
+phase-1 release benchmark (7.56 s) because it includes PDF render and runs in
+the Lambda runtime.
+
+## Open items
+
+- Measure cold start, concurrency and the 20-page path inside Floci/Lambda; the
+  current local check is one request at a time.
 - Merge text layer and OCR output on mixed pages; improve OCR reading order.
 - Verify PP-OCRv6 weight redistribution terms and add third-party notices for
   PDFium, `liteparse`, ONNX Runtime and the models before shipping.
 - Dense index pages still use detector limit 960; tiling is a later optimization.
+- Production Terraform for the OCR table, queue, role, S3 notification and
+  Lambda is not written yet; only the local Floci provisioner exists.

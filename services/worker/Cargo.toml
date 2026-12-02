@@ -9,6 +9,7 @@ members = [
   "crates/ocr-domain",
   "crates/ocr",
   "crates/ocr-cli",
+  "crates/ocr-lambda",
 ]
 
 [workspace.package]

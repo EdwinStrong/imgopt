@@ -68,6 +68,12 @@ class VariantUnavailable(DomainError):
     title = "Variant not available"
 
 
+class ArtifactUnavailable(DomainError):
+    code = "artifact_unavailable"
+    status = 410
+    title = "Artifact not available"
+
+
 class InvalidJobId(DomainError):
     code = "job_not_found"
     status = 410

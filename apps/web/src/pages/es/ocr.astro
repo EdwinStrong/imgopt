@@ -1,0 +1,11 @@
+---
+import OcrLanding from "../../components/OcrLanding.astro";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getDictionary } from "../../i18n";
+
+const t = getDictionary("es");
+---
+
+<BaseLayout lang="es" title={t.ocr.metaTitle} description={t.ocr.metaDescription}>
+  <OcrLanding lang="es" />
+</BaseLayout>

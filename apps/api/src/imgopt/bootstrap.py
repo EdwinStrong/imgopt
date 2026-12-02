@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from imgopt.adapters.outbound.aws.cloudfront_signer import CloudFrontSignedUrls
 from imgopt.adapters.outbound.aws.dynamodb_jobs import DynamoJobRepository
+from imgopt.adapters.outbound.aws.dynamodb_ocr_jobs import DynamoOcrJobRepository
 from imgopt.adapters.outbound.aws.rate_limiter import DynamoRateLimiter
 from imgopt.adapters.outbound.aws.s3_uploads import S3Uploads
 from imgopt.adapters.outbound.aws.ssm import SsmParameterStore
@@ -12,14 +13,23 @@ from imgopt.adapters.outbound.aws.turnstile import TurnstileVerifier
 from imgopt.adapters.outbound.local.fake_captcha import FakeCaptchaVerifier
 from imgopt.adapters.outbound.local.fake_rate_limiter import InMemoryRateLimiter
 from imgopt.adapters.outbound.local.in_memory_jobs import InMemoryJobRepository
+from imgopt.adapters.outbound.local.in_memory_ocr_jobs import InMemoryOcrJobRepository
 from imgopt.adapters.outbound.local.local_storage import LocalObjectStorage, LocalUrlSigner
 from imgopt.adapters.outbound.system import SystemClock, UuidGenerator
+from imgopt.application.create_ocr_upload.handler import (
+    CreateOcrUploadConfig,
+    CreateOcrUploadHandler,
+)
 from imgopt.application.create_upload.handler import CreateUploadConfig, CreateUploadHandler
 from imgopt.application.get_job.handler import GetJobHandler
+from imgopt.application.get_ocr_job.handler import GetOcrJobHandler
 from imgopt.application.ports import CaptchaVerifier, Clock, ObjectStorage, UrlSigner
 from imgopt.application.request_download.handler import RequestDownloadHandler
+from imgopt.application.request_ocr_download.handler import RequestOcrDownloadHandler
 from imgopt.config import Settings
 from imgopt.domain.job_repository import JobRepository
+from imgopt.domain.ocr import OcrLimits
+from imgopt.domain.ocr_repository import OcrJobRepository
 from imgopt.domain.values import ImageLimits
 
 
@@ -28,12 +38,16 @@ class Container:
     settings: Settings
     clock: Clock
     jobs: JobRepository
+    ocr_jobs: OcrJobRepository
     storage: ObjectStorage
     signer: UrlSigner
     captcha: CaptchaVerifier
     create_upload: CreateUploadHandler
     get_job: GetJobHandler
     request_download: RequestDownloadHandler
+    create_ocr_upload: CreateOcrUploadHandler
+    get_ocr_job: GetOcrJobHandler
+    request_ocr_download: RequestOcrDownloadHandler
     local_storage: LocalObjectStorage | None = None
 
 
@@ -53,11 +67,23 @@ def build_container(settings: Settings) -> Container:
         upload_ttl=timedelta(seconds=settings.upload_url_ttl_seconds),
         rate_limit_per_hour=settings.rate_limit_per_hour,
     )
+    ocr_limits = OcrLimits(
+        max_bytes=settings.max_upload_bytes,
+        max_pages=settings.ocr_max_pages,
+        dpi=settings.ocr_dpi,
+    )
+    ocr_config = CreateOcrUploadConfig(
+        limits=ocr_limits,
+        job_ttl=timedelta(hours=settings.job_ttl_hours),
+        upload_ttl=timedelta(seconds=settings.upload_url_ttl_seconds),
+        rate_limit_per_hour=settings.rate_limit_per_hour,
+    )
 
     local_storage: LocalObjectStorage | None = None
 
     if settings.app_profile == "local":
         jobs = InMemoryJobRepository()
+        ocr_jobs = InMemoryOcrJobRepository()
         local_storage = LocalObjectStorage(
             root=settings.local_storage_dir,
             base_url=settings.local_base_url,
@@ -77,6 +103,11 @@ def build_container(settings: Settings) -> Container:
         )
         jobs = DynamoJobRepository(
             table_name=settings.jobs_table,
+            region=settings.aws_region,
+            endpoint_url=settings.aws_endpoint_url,
+        )
+        ocr_jobs = DynamoOcrJobRepository(
+            table_name=settings.ocr_jobs_table,
             region=settings.aws_region,
             endpoint_url=settings.aws_endpoint_url,
         )
@@ -122,16 +153,36 @@ def build_container(settings: Settings) -> Container:
         clock=clock,
         url_ttl=timedelta(seconds=settings.download_url_ttl_seconds),
     )
+    create_ocr_upload = CreateOcrUploadHandler(
+        jobs=ocr_jobs,
+        storage=storage,
+        captcha=captcha,
+        rate_limiter=rate_limiter,
+        clock=clock,
+        ids=ids,
+        config=ocr_config,
+    )
+    get_ocr_job = GetOcrJobHandler(jobs=ocr_jobs, clock=clock)
+    request_ocr_download = RequestOcrDownloadHandler(
+        jobs=ocr_jobs,
+        signer=signer,
+        clock=clock,
+        url_ttl=timedelta(seconds=settings.download_url_ttl_seconds),
+    )
 
     return Container(
         settings=settings,
         clock=clock,
         jobs=jobs,
+        ocr_jobs=ocr_jobs,
         storage=storage,
         signer=signer,
         captcha=captcha,
         create_upload=create_upload,
         get_job=get_job,
         request_download=request_download,
+        create_ocr_upload=create_ocr_upload,
+        get_ocr_job=get_ocr_job,
+        request_ocr_download=request_ocr_download,
         local_storage=local_storage,
     )

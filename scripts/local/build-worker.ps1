@@ -3,7 +3,10 @@ param(
     [switch]$NoCache
 )
 
-$ErrorActionPreference = "Stop"
+# Docker writes build progress to stderr. Windows PowerShell 5.1 treats that as
+# a terminating error when ErrorActionPreference is Stop, so keep Continue and
+# check $LASTEXITCODE explicitly after each native command.
+$ErrorActionPreference = "Continue"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 

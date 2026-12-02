@@ -7,16 +7,25 @@ from imgopt.adapters.inbound.http.schemas import (
     JobErrorSchema,
     JobSchema,
     LimitsSchema,
+    OcrArtifactSchema,
+    OcrConfigResponse,
+    OcrCreateUploadResponse,
+    OcrJobSchema,
+    OcrLimitsSchema,
+    OcrSourceSchema,
     SourceSchema,
     ToolOptionSchema,
     UploadTicketSchema,
     VariantOptionSchema,
     VariantSchema,
 )
+from imgopt.application.create_ocr_upload.handler import CreateOcrUploadResult
 from imgopt.application.create_upload.handler import CreateUploadResult
 from imgopt.application.request_download.query import DownloadTicket
+from imgopt.application.request_ocr_download.query import OcrDownloadTicket
 from imgopt.config import Settings
 from imgopt.domain.job import Job
+from imgopt.domain.ocr import OcrContentType, OcrJob
 from imgopt.domain.values import VARIANT_SPECS, ContentType
 
 
@@ -99,5 +108,70 @@ def to_config_response(settings: Settings) -> ConfigResponse:
         ],
         tools=[ToolOptionSchema(id="optimize", label="Optimize")],
         max_files=1,
+        retention_hours=settings.job_ttl_hours,
+    )
+
+
+def to_ocr_job_schema(job: OcrJob) -> OcrJobSchema:
+    return OcrJobSchema(
+        id=str(job.id),
+        status=job.status,
+        progress=job.progress,
+        stage=job.stage,
+        source=OcrSourceSchema(
+            filename=job.source.filename,
+            content_type=job.source.content_type,
+            bytes=job.source.bytes,
+        ),
+        artifacts=[
+            OcrArtifactSchema(
+                id=artifact.id,
+                format=artifact.format,
+                bytes=artifact.bytes,
+                pages=artifact.pages,
+                text_pages=artifact.text_pages,
+                ocr_pages=artifact.ocr_pages,
+                confidence=artifact.confidence,
+            )
+            for artifact in job.artifacts
+        ],
+        error=(
+            JobErrorSchema(code=job.error.code, message=job.error.message) if job.error else None
+        ),
+        created_at=job.created_at,
+        expires_at=job.expires_at,
+    )
+
+
+def to_create_ocr_upload_response(result: CreateOcrUploadResult) -> OcrCreateUploadResponse:
+    return OcrCreateUploadResponse(
+        job_id=str(result.job.id),
+        status=result.job.status,
+        expires_at=result.job.expires_at,
+        upload=UploadTicketSchema(
+            url=result.upload.url,
+            fields=result.upload.fields,
+            expires_at=result.upload.expires_at,
+        ),
+    )
+
+
+def to_ocr_download_response(ticket: OcrDownloadTicket) -> DownloadResponse:
+    return DownloadResponse(
+        url=ticket.url,
+        filename=ticket.filename,
+        expires_at=ticket.expires_at,
+    )
+
+
+def to_ocr_config_response(settings: Settings) -> OcrConfigResponse:
+    return OcrConfigResponse(
+        limits=OcrLimitsSchema(
+            max_upload_bytes=settings.max_upload_bytes,
+            max_pages=settings.ocr_max_pages,
+            dpi=settings.ocr_dpi,
+            accepted_content_types=list(OcrContentType),
+        ),
+        model_size=settings.ocr_model_size,
         retention_hours=settings.job_ttl_hours,
     )

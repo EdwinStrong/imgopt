@@ -10,22 +10,34 @@ from fastapi.responses import FileResponse
 from imgopt.adapters.inbound.http.dependencies import ContainerDep
 from imgopt.adapters.inbound.http.mapper import (
     to_config_response,
+    to_create_ocr_upload_response,
     to_create_upload_response,
     to_download_response,
     to_job_schema,
+    to_ocr_config_response,
+    to_ocr_download_response,
+    to_ocr_job_schema,
 )
 from imgopt.adapters.inbound.http.schemas import (
     ConfigResponse,
     CreateUploadResponse,
     DownloadResponse,
     JobSchema,
+    OcrConfigResponse,
+    OcrCreateUploadResponse,
+    OcrJobSchema,
+    OcrUploadRequest,
     ProblemResponse,
     UploadRequest,
 )
 from imgopt.adapters.outbound.local.in_memory_jobs import InMemoryJobRepository
+from imgopt.adapters.outbound.local.in_memory_ocr_jobs import InMemoryOcrJobRepository
+from imgopt.application.create_ocr_upload.command import CreateOcrUploadCommand
 from imgopt.application.create_upload.command import CreateUploadCommand
 from imgopt.application.get_job.query import GetJobQuery
+from imgopt.application.get_ocr_job.query import GetOcrJobQuery
 from imgopt.application.request_download.query import RequestDownloadQuery
+from imgopt.application.request_ocr_download.query import RequestOcrDownloadQuery
 from imgopt.domain.errors import (
     JobNotFound,
     JobNotReady,
@@ -133,6 +145,76 @@ def request_download(
     return to_download_response(ticket)
 
 
+@router.post(
+    "/ocr/uploads",
+    response_model=OcrCreateUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an OCR job and a presigned upload ticket",
+)
+def create_ocr_upload(
+    payload: OcrUploadRequest,
+    request: Request,
+    container: ContainerDep,
+    turnstile_response: Annotated[
+        str | None,
+        Header(alias="CF-Turnstile-Response"),
+    ] = None,
+    content_sha256: Annotated[
+        str | None,
+        Header(alias="x-amz-content-sha256"),
+    ] = None,
+) -> OcrCreateUploadResponse:
+    # CloudFront OAC requires the body hash; the app only documents it here.
+    del content_sha256
+    result = container.create_ocr_upload.handle(
+        CreateOcrUploadCommand(
+            filename=payload.filename,
+            content_type=payload.content_type,
+            size=payload.bytes,
+            turnstile_token=turnstile_response or "",
+            remote_ip=client_ip(request),
+        )
+    )
+    return to_create_ocr_upload_response(result)
+
+
+@router.get(
+    "/ocr/jobs/{job_id}",
+    response_model=OcrJobSchema,
+    summary="Read OCR job status",
+    responses={410: _PROBLEM},
+)
+def get_ocr_job(job_id: str, container: ContainerDep) -> OcrJobSchema:
+    job = container.get_ocr_job.handle(GetOcrJobQuery(job_id=JobId.parse(job_id)))
+    return to_ocr_job_schema(job)
+
+
+@router.get(
+    "/ocr/jobs/{job_id}/download/{artifact}",
+    response_model=DownloadResponse,
+    summary="Sign a short-lived OCR artifact URL",
+    responses={409: _PROBLEM, 410: _PROBLEM},
+)
+def request_ocr_download(
+    job_id: str,
+    artifact: str,
+    container: ContainerDep,
+) -> DownloadResponse:
+    ticket = container.request_ocr_download.handle(
+        RequestOcrDownloadQuery(job_id=JobId.parse(job_id), artifact=artifact)
+    )
+    return to_ocr_download_response(ticket)
+
+
+@router.get(
+    "/ocr/config",
+    response_model=OcrConfigResponse,
+    summary="Public OCR limits and model preset",
+)
+def ocr_config(container: ContainerDep) -> OcrConfigResponse:
+    return to_ocr_config_response(container.settings)
+
+
 @router.get("/config", response_model=ConfigResponse, summary="Public limits and variants")
 def config(container: ContainerDep) -> ConfigResponse:
     return to_config_response(container.settings)
@@ -184,6 +266,42 @@ async def local_upload(
     if isinstance(container.jobs, InMemoryJobRepository):
         processing = job.mark_processing(now=container.clock.now(), attempts=1)
         container.jobs.replace(processing)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/dev/ocr/uploads/{job_id}",
+    include_in_schema=False,
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def local_ocr_upload(
+    job_id: str,
+    container: ContainerDep,
+    file: Annotated[UploadFile, File()],
+) -> Response:
+    storage = container.local_storage
+    if storage is None:
+        raise JobNotFound("This route only exists in the local profile.")
+
+    parsed = JobId.parse(job_id)
+    job = container.ocr_jobs.get(parsed)
+    if job is None or job.is_expired(container.clock.now()):
+        raise JobNotFound("This job has expired or does not exist.")
+    if job.status.value != "pending_upload":
+        raise JobNotReady("This job no longer accepts an upload.")
+    if file.content_type and file.content_type != job.source.content_type.value:
+        raise UnsupportedContentType("The uploaded file does not match the declared type.")
+
+    data = await file.read(container.settings.max_upload_bytes + 1)
+    if len(data) > container.settings.max_upload_bytes:
+        raise UploadTooLarge("The file exceeds the configured limit.")
+    if not data:
+        raise UploadTooLarge("The file is empty.")
+
+    storage.write_ocr_upload(parsed, data)
+    if isinstance(container.ocr_jobs, InMemoryOcrJobRepository):
+        processing = job.mark_processing(now=container.clock.now(), attempts=1)
+        container.ocr_jobs.replace(processing)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

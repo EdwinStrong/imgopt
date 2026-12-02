@@ -5,6 +5,16 @@ from datetime import UTC, datetime, timedelta
 
 from imgopt.application.create_upload.command import CreateUploadCommand
 from imgopt.domain.job import Job, JobStage, JobVariant, SourceImage
+from imgopt.domain.ocr import (
+    OcrArtifact,
+    OcrArtifactId,
+    OcrContentType,
+    OcrJob,
+    OcrJobStage,
+    OcrSource,
+    ocr_output_key,
+    ocr_upload_key,
+)
 from imgopt.domain.values import ContentType, JobId, VariantId
 
 FIXED_NOW = datetime(2026, 11, 29, 18, 0, tzinfo=UTC)
@@ -80,3 +90,46 @@ def succeeded_job(*, job_id: JobId | None = None, now: datetime = FIXED_NOW) -> 
 def expired_job(*, now: datetime = FIXED_NOW) -> Job:
     job = pending_job(now=now - timedelta(hours=25))
     return replace(job, expires_at=now - timedelta(hours=1))
+
+
+def pending_ocr_job(*, job_id: JobId | None = None, now: datetime = FIXED_NOW) -> OcrJob:
+    job_id = job_id or JobId.new()
+    return OcrJob.create(
+        job_id=job_id,
+        source=OcrSource(
+            key=ocr_upload_key(job_id),
+            filename="escaneo.pdf",
+            content_type=OcrContentType.PDF,
+            bytes=1_241_173,
+        ),
+        now=now,
+        ttl=timedelta(hours=24),
+    )
+
+
+def succeeded_ocr_job(*, job_id: JobId | None = None, now: datetime = FIXED_NOW) -> OcrJob:
+    job = pending_ocr_job(job_id=job_id, now=now).mark_processing(now=now, attempts=1)
+    job = job.with_progress(stage=OcrJobStage.RECOGNIZING, progress=60, now=now)
+    artifacts = (
+        OcrArtifact(
+            id=OcrArtifactId.JSON,
+            format="json",
+            bytes=3_007,
+            pages=1,
+            text_pages=0,
+            ocr_pages=1,
+            confidence=0.993,
+            s3_key=ocr_output_key(job.id, OcrArtifactId.JSON),
+        ),
+        OcrArtifact(
+            id=OcrArtifactId.MARKDOWN,
+            format="md",
+            bytes=1_204,
+            pages=1,
+            text_pages=0,
+            ocr_pages=1,
+            confidence=0.993,
+            s3_key=ocr_output_key(job.id, OcrArtifactId.MARKDOWN),
+        ),
+    )
+    return job.succeed(artifacts=artifacts, now=now)

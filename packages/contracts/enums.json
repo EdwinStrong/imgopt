@@ -13,11 +13,28 @@
   "variantId": ["optimized", "avif", "thumb", "webp"],
   "contentType": ["image/jpeg", "image/png", "image/webp", "image/avif"],
   "tool": ["optimize"],
+  "ocrJobStatus": ["pending_upload", "processing", "succeeded", "failed", "expired"],
+  "ocrJobStage": [
+    "downloading",
+    "validating",
+    "rendering",
+    "recognizing",
+    "uploading",
+    "finalizing",
+    "done"
+  ],
+  "ocrContentType": ["application/pdf", "image/png", "image/jpeg"],
+  "ocrArtifactId": ["json", "markdown"],
   "limits": {
     "maxUploadBytes": 26214400,
     "maxPixels": 40000000,
     "maxSide": 12000,
     "maxFiles": 1,
     "retentionHours": 24
+  },
+  "ocrLimits": {
+    "maxUploadBytes": 26214400,
+    "maxPages": 20,
+    "dpi": 300
   }
 }

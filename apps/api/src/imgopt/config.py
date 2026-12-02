@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     aws_endpoint_url: str | None = None
 
     jobs_table: str = "imgopt-jobs-dev"
+    ocr_jobs_table: str = "imgopt-ocr-jobs-dev"
     uploads_bucket: str = "imgopt-uploads-dev"
     outputs_bucket: str = "imgopt-outputs-dev"
 
@@ -45,6 +46,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 25 * 1024 * 1024
     max_pixels: int = 40_000_000
     max_side: int = 12_000
+    ocr_max_pages: int = 20
+    ocr_dpi: int = 300
+    ocr_model_size: str = "small"
     rate_limit_per_hour: int = 20
     job_ttl_hours: int = 24
     upload_url_ttl_seconds: int = 600
