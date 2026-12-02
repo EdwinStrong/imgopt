@@ -42,6 +42,26 @@ def test_healthz(client: TestClient) -> None:
     assert client.get("/api/v1/healthz").json() == {"status": "ok"}
 
 
+def test_avif_input_is_temporarily_rejected(client: TestClient) -> None:
+    response = _upload(client, filename="foto.avif", contentType="image/avif")
+    assert response.status_code == 415
+    assert response.json()["code"] == "unsupported_content_type"
+
+
+def test_trailing_slash_upload_does_not_redirect_to_origin(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/uploads/",
+        json=_payload(),
+        headers={
+            "CF-Turnstile-Response": "test-token",
+            "x-amz-content-sha256": "a" * 64,
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 404
+    assert "location" not in response.headers
+
+
 def test_config(client: TestClient) -> None:
     response = client.get("/api/v1/config")
     assert response.status_code == 200
@@ -51,7 +71,6 @@ def test_config(client: TestClient) -> None:
         "image/jpeg",
         "image/png",
         "image/webp",
-        "image/avif",
     ]
     assert [variant["id"] for variant in body["variants"]] == [
         "optimized",
