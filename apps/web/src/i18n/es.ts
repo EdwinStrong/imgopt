@@ -37,6 +37,7 @@ export const es = {
     change: "Cambiar",
     remove: "Quitar",
     submit: "Optimizar imagen",
+    verifying: "Verificando…",
     cancel: "Cancelar",
     secure: "Protegido por Cloudflare Turnstile.",
     turnstileError: "La verificación no está disponible. Recarga la página e inténtalo de nuevo.",

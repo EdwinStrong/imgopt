@@ -110,6 +110,10 @@ export default function OptimizerApp({ lang }: Props) {
   const accepted = (config?.limits.acceptedContentTypes ?? DEFAULT_ACCEPTED) as readonly string[];
   const maxBytes = config?.limits.maxUploadBytes ?? DEFAULT_MAX_BYTES;
   const busy = isBusy(state);
+  // Turnstile solves in the background; submitting before it hands back a token
+  // used to surface a captcha error with no widget left to retry.
+  const verificationPending =
+    Boolean(state.file) && !TURNSTILE_DISABLED && !token && !turnstileError;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -505,9 +509,9 @@ export default function OptimizerApp({ lang }: Props) {
           <button
             type="submit"
             className="btn btn-primary w-full"
-            disabled={!state.file || busy || Boolean(turnstileError)}
+            disabled={!state.file || busy || Boolean(turnstileError) || verificationPending}
           >
-            {t.uploader.submit}
+            {verificationPending ? t.uploader.verifying : t.uploader.submit}
           </button>
         </form>
       )}
