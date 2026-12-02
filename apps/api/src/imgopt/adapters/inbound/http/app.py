@@ -25,6 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Image optimization jobs. The job id is the only credential; "
             "responses use RFC 9457 problem+json."
         ),
+        # CloudFront forwards the origin Host header, so Starlette's automatic
+        # slash redirect would leak the Lambda Function URL in Location.
+        redirect_slashes=False,
         openapi_url="/api/v1/openapi.json" if settings.openapi_docs else None,
         docs_url="/api/v1/docs" if settings.openapi_docs else None,
         redoc_url=None,
