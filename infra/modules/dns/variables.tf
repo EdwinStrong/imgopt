@@ -26,9 +26,9 @@ variable "turnstile_manage" {
 }
 
 variable "turnstile_domains" {
-  description = "Extra hostnames embedded in the Turnstile widget."
+  description = "Extra hostnames embedded in the Turnstile widget. Keep empty for deployed environments; local development uses Cloudflare's test sitekey."
   type        = list(string)
-  default     = ["localhost"]
+  default     = []
 }
 
 variable "manage_zone_settings" {
