@@ -73,6 +73,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: services/worker
+      - name: Install NASM
+        run: sudo apt-get update && sudo apt-get install -y nasm
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
