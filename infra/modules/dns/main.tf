@@ -104,7 +104,7 @@ resource "cloudflare_ruleset" "upload_rate_limit" {
       action      = "block"
       description = "/api/v1/uploads per IP"
       enabled     = true
-      expression  = "(http.request.uri.path eq \"/api/v1/uploads\")"
+      expression  = "(http.request.uri.path eq \"/api/v1/uploads\" or http.request.uri.path eq \"/api/v1/uploads/\")"
 
       action_parameters = {
         response = {

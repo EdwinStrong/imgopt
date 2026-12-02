@@ -64,9 +64,9 @@ variable "turnstile_manage" {
 }
 
 variable "manage_zone_settings" {
-  description = "Keep false on a zone shared with other sites."
+  description = "Set the zone-wide SSL/TLS settings with Terraform. Enabled for dev after verifying every hostname in the shared zone uses a CloudFront origin with a valid ACM certificate."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "rate_limit_enabled" {
