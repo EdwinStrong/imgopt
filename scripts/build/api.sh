@@ -22,6 +22,8 @@ cp -R src "$out/api/src"
 chmod +x "$out/api/run.sh"
 
 rm -f "$out/api.zip"
-(cd "$out/api" && zip -qr "$out/api.zip" run.sh main.py src python)
+# Reproducible archive: a stable hash keeps Terraform from replacing the
+# Lambda on deploys that did not touch the API sources.
+python3 "$root/scripts/build/zip_tree.py" "$out/api" "$out/api.zip"
 rm -rf "$out/api"
 echo "Built $out/api.zip"
