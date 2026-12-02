@@ -332,3 +332,11 @@ resource "aws_lambda_permission" "cloudfront" {
   source_arn             = aws_cloudfront_distribution.this.arn
   function_url_auth_type = "AWS_IAM"
 }
+
+resource "aws_lambda_permission" "cloudfront_invoke" {
+  statement_id  = "AllowCloudFrontOACInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = var.api_function_name
+  principal     = "cloudfront.amazonaws.com"
+  source_arn    = aws_cloudfront_distribution.this.arn
+}
