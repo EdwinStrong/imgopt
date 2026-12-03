@@ -55,3 +55,8 @@ Base path `/api/v1`: `POST /uploads`, `GET /jobs/{id}`,
 `GET /jobs/{id}/download/{variant}`, `GET /config`, `GET /healthz`.
 Errors are RFC 9457 `application/problem+json`. The API does not use `403` or
 `404` for business errors so CloudFront's custom error page cannot mask them.
+
+OpenAPI and Swagger are disabled by default and in deployed environments. Set
+`IMGOPT_OPENAPI_DOCS=true` locally to expose `/api/v1/openapi.json` and
+`/api/v1/docs`; the committed contract in `packages/contracts/openapi.json` is
+still generated with docs enabled.
