@@ -67,11 +67,14 @@ module "api" {
   key_pair_id            = module.keys.public_key_id
   cloudfront_key_param   = "/imgopt/${var.environment}/cloudfront/private_key"
   turnstile_secret_param = module.dns.turnstile_secret_parameter_name
+  origin_secret_param    = module.dns.origin_secret_parameter_name
   max_upload_bytes       = var.max_upload_bytes
   max_pixels             = var.max_pixels
   max_side               = var.max_side
   rate_limit_per_hour    = var.rate_limit_per_hour
   tags                   = local.tags
+
+  depends_on = [module.dns]
 }
 
 module "worker" {
@@ -111,6 +114,7 @@ module "edge" {
   api_function_url                    = module.api.function_url
   certificate_arn                     = module.dns.certificate_arn
   key_group_id                        = module.keys.key_group_id
+  origin_secret                       = module.dns.origin_secret
   tags                                = local.tags
 }
 

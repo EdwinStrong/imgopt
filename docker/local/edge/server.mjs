@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildCloudFrontEvent,
   loadPublicKey,
+  proxyHeaders,
   runCloudFrontFunction,
   SignedUrlError,
   verifySignedRequest,
@@ -115,16 +116,7 @@ async function readBody(request, limit = 10 * 1024 * 1024) {
 }
 
 async function proxyApi(request, response, url) {
-  const headers = { ...request.headers };
-  delete headers.host;
-  delete headers.connection;
-  delete headers["content-length"];
-  delete headers["accept-encoding"];
-
-  const forwardedFor = request.headers["x-forwarded-for"];
-  headers["x-forwarded-for"] = forwardedFor ?? request.socket.remoteAddress ?? "127.0.0.1";
-  headers["x-forwarded-proto"] = "http";
-  headers["x-forwarded-host"] = request.headers.host ?? `localhost:${config.port}`;
+  const headers = proxyHeaders(request, { port: config.port });
 
   const hasBody = !["GET", "HEAD"].includes(request.method ?? "GET");
   const body = hasBody ? await readBody(request) : undefined;

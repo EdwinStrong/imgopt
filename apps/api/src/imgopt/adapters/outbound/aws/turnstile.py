@@ -7,6 +7,7 @@ import httpx
 from imgopt.domain.errors import CaptchaRejected, CaptchaUnavailable
 
 _SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+_MAX_TOKEN_LENGTH = 2048
 
 
 class TurnstileVerifier:
@@ -14,15 +15,23 @@ class TurnstileVerifier:
         self,
         *,
         secret_provider: Callable[[], str],
+        expected_hostname: str,
+        expected_action: str,
         siteverify_url: str = _SITEVERIFY_URL,
         timeout_seconds: float = 3.0,
     ) -> None:
+        if not expected_hostname:
+            raise ValueError("Turnstile expected hostname is required.")
+        if not expected_action:
+            raise ValueError("Turnstile expected action is required.")
         self._secret_provider = secret_provider
+        self._expected_hostname = expected_hostname
+        self._expected_action = expected_action
         self._siteverify_url = siteverify_url
         self._timeout = timeout_seconds
 
     def verify(self, *, token: str, remote_ip: str | None) -> None:
-        if not token:
+        if not token or len(token) > _MAX_TOKEN_LENGTH:
             raise CaptchaRejected("Verification failed. Try again.")
 
         payload = {"secret": self._secret_provider(), "response": token}
@@ -48,5 +57,9 @@ class TurnstileVerifier:
         except ValueError as exc:
             raise CaptchaUnavailable("Verification is temporarily unavailable.") from exc
 
-        if not result.get("success"):
+        if not isinstance(result, dict) or result.get("success") is not True:
+            raise CaptchaRejected("Verification failed. Try again.")
+        if result.get("hostname") != self._expected_hostname:
+            raise CaptchaRejected("Verification failed. Try again.")
+        if result.get("action") != self._expected_action:
             raise CaptchaRejected("Verification failed. Try again.")

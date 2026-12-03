@@ -8,6 +8,7 @@ from imgopt.adapters.inbound.http.observability import (
     RequestLogMiddleware,
     configure_logging,
 )
+from imgopt.adapters.inbound.http.origin_auth import OriginAuthMiddleware
 from imgopt.adapters.inbound.http.router import router
 from imgopt.bootstrap import build_container
 from imgopt.config import Settings
@@ -48,6 +49,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ],
             expose_headers=["x-request-id"],
             max_age=600,
+        )
+    if container.origin_secret:
+        app.add_middleware(
+            OriginAuthMiddleware,
+            secret=container.origin_secret,
+            settings=settings,
         )
     app.add_middleware(RequestLogMiddleware)
 

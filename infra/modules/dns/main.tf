@@ -87,6 +87,52 @@ resource "aws_ssm_parameter" "turnstile_secret" {
   tags        = local.tags
 }
 
+resource "random_password" "origin_secret" {
+  length  = 64
+  special = false
+  upper   = true
+  lower   = true
+  numeric = true
+}
+
+resource "aws_ssm_parameter" "origin_secret" {
+  name        = "/${var.project_name}/${var.environment}/origin/secret"
+  description = "Shared Cloudflare-to-CloudFront origin secret for ${var.domain_name}"
+  type        = "SecureString"
+  value       = random_password.origin_secret.result
+  tags        = local.tags
+}
+
+# CloudFront accepts this header only from requests that passed through the
+# imgopt hostname. Direct CloudFront access has no secret and is rejected by
+# the origin_auth CloudFront Function and the API middleware.
+resource "cloudflare_ruleset" "origin_auth" {
+  zone_id     = var.cloudflare_zone_id
+  name        = "${var.project_name}-${var.environment} origin auth"
+  description = "Add the CloudFront origin secret to imgopt API requests"
+  kind        = "zone"
+  phase       = "http_request_late_transform"
+
+  rules = [
+    {
+      ref         = "origin_auth"
+      description = "Add the CloudFront origin secret"
+      enabled     = true
+      expression  = "(http.host eq \"${var.domain_name}\" and starts_with(http.request.uri.path, \"/api/\"))"
+      action      = "rewrite"
+
+      action_parameters = {
+        headers = {
+          "X-Imgopt-Origin-Auth" = {
+            operation = "set"
+            value     = random_password.origin_secret.result
+          }
+        }
+      }
+    }
+  ]
+}
+
 # The Free plan allows one rule, a 10 s counting window, a 10 s mitigation
 # timeout, and path-only expressions. The app-level counter covers the longer
 # window, so this rule only has to stop bursts at the edge.

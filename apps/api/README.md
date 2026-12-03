@@ -41,6 +41,10 @@ uv run python scripts/export_openapi.py
   `GET /api/v1/dev/files/{key}`. This profile exists for UI work; the image
   pipeline still runs in the Rust worker.
 - `IMGOPT_APP_PROFILE=aws` uses DynamoDB, S3, SSM and CloudFront signed URLs.
+  It requires `IMGOPT_ORIGIN_SECRET_PARAM`, `IMGOPT_TURNSTILE_HOSTNAME` when the
+  captcha is enabled, and a valid `CF-Connecting-IP` on uploads. The origin
+  secret middleware rejects `/api/*` requests that did not pass through
+  CloudFront.
 
 Secrets are read from SSM at runtime. They are never placed in environment
 variables, logs or the container image.

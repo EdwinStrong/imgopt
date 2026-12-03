@@ -11,7 +11,7 @@ from imgopt.config import Settings
 from imgopt.domain.errors import DomainError
 
 
-def _problem(
+def problem_response(
     *,
     settings: Settings,
     status: int,
@@ -48,7 +48,7 @@ def install_error_handlers(app: FastAPI, settings: Settings) -> None:
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
         del request
-        return _problem(
+        return problem_response(
             settings=settings,
             status=exc.status,
             code=exc.code,
@@ -71,7 +71,7 @@ def install_error_handlers(app: FastAPI, settings: Settings) -> None:
             }
             for error in exc.errors()
         ]
-        return _problem(
+        return problem_response(
             settings=settings,
             status=422,
             code="invalid_request",
@@ -86,7 +86,7 @@ def install_error_handlers(app: FastAPI, settings: Settings) -> None:
         exc: StarletteHTTPException,
     ) -> JSONResponse:
         del request
-        return _problem(
+        return problem_response(
             settings=settings,
             status=exc.status_code,
             code="http_error",
@@ -97,7 +97,7 @@ def install_error_handlers(app: FastAPI, settings: Settings) -> None:
     @app.exception_handler(Exception)
     async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
         del request, exc
-        return _problem(
+        return problem_response(
             settings=settings,
             status=500,
             code="internal_error",
