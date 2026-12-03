@@ -5,9 +5,21 @@ One-time, local-state Terraform. It creates:
 - the encrypted, versioned S3 bucket for remote state;
 - the GitHub OIDC provider (unless `create_oidc_provider = false`);
 - `imgopt-deploy-dev` (branch `main`), `imgopt-deploy-prod`
-  (`production` environment) and read-only `imgopt-plan` (`pull_request`)
+  (`production` environment) and `imgopt-plan` (the `plan` environment)
   roles;
+- the `imgopt-deploy-boundary` permissions boundary attached to the API and
+  worker execution roles;
 - the 5 USD AWS Budget.
+
+The plan role trusts `environment:plan`, not `environment:pull_request`.
+Create the `plan` environment in the repository and add required reviewers
+before relying on it. The role reads Terraform metadata and the state lock,
+but it deliberately has no S3 object reads on uploads/outputs and no DynamoDB
+item operations.
+
+Apply this bootstrap before merging a change that attaches the permissions
+boundary to the environment roles. The environment apply will fail if the
+boundary policy does not exist yet.
 
 ```powershell
 cd infra/bootstrap
