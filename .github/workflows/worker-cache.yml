@@ -1,0 +1,42 @@
+name: Worker cache
+
+# Keep a warm Rust build cache on main. Pull request jobs can restore caches
+# from their base branch, so this is what turns the ~10 minute cold worker job
+# into a few minutes. CI no longer saves PR-scoped caches, which were invisible
+# to the next PR and consumed most of the 10 GB cache quota.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/worker/**"
+      - ".github/workflows/worker-cache.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-cache
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/worker
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install NASM
+        run: sudo apt-get update && sudo apt-get install -y nasm
+      - name: Warm clippy artifacts
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Warm test artifacts
+        run: cargo test --workspace

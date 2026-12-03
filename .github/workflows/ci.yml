@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api:
     runs-on: ubuntu-latest
@@ -73,6 +77,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: services/worker
+          # PR-scoped caches are invisible to the next PR and consume the 10 GB
+          # quota. Keep main warm through worker-cache.yml instead.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install NASM
         run: sudo apt-get update && sudo apt-get install -y nasm
       - run: cargo fmt --all --check
