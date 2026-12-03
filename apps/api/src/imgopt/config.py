@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     cloudfront_key_pair_id: str = ""
     cloudfront_key_param: str = "/imgopt/dev/cloudfront/private_key"
     turnstile_secret_param: str = "/imgopt/dev/turnstile/secret"
+    turnstile_hostname: str | None = None
+    turnstile_action: str = "imgopt-upload"
+    origin_secret_param: str | None = None
     s3_public_endpoint: str | None = None
     captcha_mode: Literal["turnstile", "fake"] = Field(
         default="turnstile",

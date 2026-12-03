@@ -46,6 +46,12 @@ variable "api_function_url" {
   type = string
 }
 
+variable "origin_secret" {
+  description = "Shared secret that Cloudflare injects and CloudFront validates."
+  type        = string
+  sensitive   = true
+}
+
 variable "certificate_arn" {
   type = string
 }

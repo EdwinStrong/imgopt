@@ -20,6 +20,12 @@ class InvalidUpload(DomainError):
     title = "Invalid upload"
 
 
+class InvalidClientIp(DomainError):
+    code = "invalid_client_ip"
+    status = 400
+    title = "Invalid client address"
+
+
 class UploadTooLarge(DomainError):
     code = "upload_too_large"
     status = 413

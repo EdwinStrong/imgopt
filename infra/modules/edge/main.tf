@@ -55,6 +55,14 @@ resource "aws_cloudfront_function" "files" {
   code    = file("${path.module}/files.js")
 }
 
+resource "aws_cloudfront_function" "origin_auth" {
+  name    = "${var.project_name}-origin-auth-${var.environment}"
+  runtime = "cloudfront-js-2.0"
+  comment = "Reject API requests that did not pass through Cloudflare"
+  publish = true
+  code    = replace(file("${path.module}/origin_auth.js"), "__ORIGIN_SECRET__", var.origin_secret)
+}
+
 resource "aws_cloudfront_cache_policy" "site" {
   name        = "${var.project_name}-site-${var.environment}"
   comment     = "Astro static assets"
@@ -200,6 +208,11 @@ resource "aws_cloudfront_distribution" "this" {
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id
     origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.origin_auth.arn
+    }
   }
 
   ordered_cache_behavior {
