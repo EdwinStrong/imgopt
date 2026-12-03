@@ -57,6 +57,44 @@ resource "aws_cloudwatch_metric_alarm" "worker_errors" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "api_throttles" {
+  alarm_name          = "${var.project_name}-api-throttles-${var.environment}"
+  alarm_description   = "API Lambda is being throttled; check concurrency before users see 5xx"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Throttles"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  tags                = local.tags
+
+  dimensions = {
+    FunctionName = var.api_function_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "worker_throttles" {
+  alarm_name          = "${var.project_name}-worker-throttles-${var.environment}"
+  alarm_description   = "Worker Lambda is being throttled; jobs will queue behind the concurrency limit"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Throttles"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  tags                = local.tags
+
+  dimensions = {
+    FunctionName = var.worker_function_name
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   alarm_name          = "${var.project_name}-dlq-depth-${var.environment}"
   alarm_description   = "A message reached the dead-letter queue"
