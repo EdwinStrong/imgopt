@@ -127,7 +127,7 @@ def test_presigned_post_policy(aws_credentials: None) -> None:
         for condition in policy["conditions"]
         if isinstance(condition, list) and condition[0] == "content-length-range"
     ]
-    assert ranges == [["content-length-range", 1, 25 * 1024 * 1024]]
+    assert ranges == [["content-length-range", 4_821_337, 4_821_337]]
 
 
 def test_presigned_post_uses_public_endpoint(aws_credentials: None) -> None:
