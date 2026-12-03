@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -24,11 +25,12 @@ class FakeResponse:
         return self._payload
 
 
-def _verifier() -> TurnstileVerifier:
+def _verifier(*, clock: Callable[[], float] | None = None) -> TurnstileVerifier:
     return TurnstileVerifier(
         secret_provider=lambda: "turnstile-secret",
         expected_hostname=HOSTNAME,
         expected_action=ACTION,
+        clock=clock,
     )
 
 
@@ -130,3 +132,60 @@ def test_server_errors_are_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(CaptchaUnavailable):
         _verifier().verify(token="token", remote_ip="203.0.113.10")
+
+
+def test_rejects_a_replayed_token_without_calling_siteverify_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _patch_post(
+        monkeypatch,
+        FakeResponse(payload={"success": True, "hostname": HOSTNAME, "action": ACTION}),
+    )
+    verifier = _verifier(clock=lambda: 1000.0)
+
+    verifier.verify(token="single-use", remote_ip="203.0.113.10")
+
+    with pytest.raises(CaptchaRejected):
+        verifier.verify(token="single-use", remote_ip="203.0.113.10")
+
+    assert len(calls) == 1
+
+
+def test_accepts_a_token_again_after_the_replay_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _patch_post(
+        monkeypatch,
+        FakeResponse(payload={"success": True, "hostname": HOSTNAME, "action": ACTION}),
+    )
+    now = [1000.0]
+    verifier = _verifier(clock=lambda: now[0])
+
+    verifier.verify(token="single-use", remote_ip="203.0.113.10")
+    now[0] += 301.0
+    verifier.verify(token="single-use", remote_ip="203.0.113.10")
+
+    assert len(calls) == 2
+
+
+def test_does_not_cache_failed_verifications(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = [
+        FakeResponse(payload={"success": False}),
+        FakeResponse(payload={"success": True, "hostname": HOSTNAME, "action": ACTION}),
+    ]
+    calls: list[dict[str, str]] = []
+
+    def fake_post(_url: str, *, data: dict[str, str], timeout: float) -> FakeResponse:
+        del timeout
+        calls.append(data)
+        return responses.pop(0)
+
+    monkeypatch.setattr("imgopt.adapters.outbound.aws.turnstile.httpx.post", fake_post)
+    verifier = _verifier(clock=lambda: 1000.0)
+
+    with pytest.raises(CaptchaRejected):
+        verifier.verify(token="retry-me", remote_ip="203.0.113.10")
+
+    verifier.verify(token="retry-me", remote_ip="203.0.113.10")
+
+    assert len(calls) == 2
