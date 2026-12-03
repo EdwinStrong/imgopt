@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Amended: 2026-12-02
+- Amended: 2026-12-02, 2026-12-03
 
 ## Context
 
@@ -23,11 +23,17 @@ without a user account. The Free plan allows one rate-limit rule per zone.
   zone, so the shared `edwinpacheco.me` zone needs a single rule (or separate
   dev and prod zones) before prod is deployed.
 - A managed Turnstile widget is created by Terraform; the API verifies the token
-  server-side against `siteverify` with a 3 s timeout and fails closed.
-- The app also keeps a DynamoDB fixed-window counter (20/hour per hashed IP) so
-  the API is protected if Cloudflare is bypassed or the edge rule is unavailable.
-  It reads `CF-Connecting-IP` (Cloudflare) and falls back to the CloudFront
-  viewer address.
+  server-side against `siteverify` with a 3 s timeout and fails closed. The API
+  requires the exact hostname and the `imgopt-upload` action, and sends the
+  validated client IP as `remoteip`.
+- A Cloudflare Transform Rule injects a Terraform-generated origin secret into
+  `/api/*` on the imgopt hostname. A CloudFront Function validates it before
+  invoking Lambda, and the API middleware validates it again. Direct CloudFront
+  access is therefore rejected even though the distribution is public.
+- The app also keeps a DynamoDB fixed-window counter (20/hour per hashed IP) as
+  defense in depth if the edge rule is unavailable. It trusts only
+  `CF-Connecting-IP` and fails closed with `400 invalid_client_ip` when it is
+  missing or malformed; it does not fall back to forwarded headers.
 - Zone-wide SSL/TLS settings are **not** managed by default on a zone shared
   with the portfolio; `manage_zone_settings = true` opts in.
 
@@ -40,8 +46,13 @@ without a user account. The Free plan allows one rate-limit rule per zone.
 - Rate-limit counters do not store plain IPs; they store SHA-256 digests with a
   short TTL.
 - Because dev and prod share `edwinpacheco.me`, only one Terraform stack may
-  manage the zone's `http_ratelimit` ruleset. Deploying prod requires
-  consolidating the rule with a hostname condition or moving dev to its own
-  zone.
+  manage the zone's `http_ratelimit` ruleset. The same applies to the
+  `http_request_late_transform` ruleset: a second stack would try to create a
+  second entrypoint. Deploying prod requires consolidating both rulesets with
+  hostname conditions or moving dev to its own zone.
 - A Cloudflare outage that affects Turnstile fails closed; the UI shows a
   retryable error instead of accepting unverified uploads.
+- The origin secret is present in the encrypted Terraform state and in the
+  deployed CloudFront Function code. Rotation updates SSM, the Cloudflare rule
+  and the function, but existing Lambda execution environments cache the old
+  SSM value until they are recycled.

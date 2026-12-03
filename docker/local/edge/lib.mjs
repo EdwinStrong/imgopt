@@ -20,6 +20,33 @@ export function loadPublicKey(pem) {
   return createPublicKey(pem);
 }
 
+export function clientIpFromRequest(request) {
+  const address = request.socket?.remoteAddress;
+  if (!address) return "127.0.0.1";
+  return address.startsWith("::ffff:") ? address.slice(7) : address;
+}
+
+export function proxyHeaders(request, { port = 8080 } = {}) {
+  const incoming = request.headers ?? {};
+  const headers = { ...incoming };
+  for (const name of [
+    "host",
+    "connection",
+    "content-length",
+    "accept-encoding",
+    "cf-connecting-ip",
+  ]) {
+    delete headers[name];
+  }
+
+  const clientIp = clientIpFromRequest(request);
+  headers["cf-connecting-ip"] = clientIp;
+  headers["x-forwarded-for"] = clientIp;
+  headers["x-forwarded-proto"] = "http";
+  headers["x-forwarded-host"] = incoming.host ?? `localhost:${port}`;
+  return headers;
+}
+
 function statements(policy) {
   if (Array.isArray(policy.Statement)) return policy.Statement;
   if (policy.Statement) return [policy.Statement];

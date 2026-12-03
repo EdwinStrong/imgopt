@@ -59,6 +59,10 @@ variable "turnstile_secret_param" {
   type = string
 }
 
+variable "origin_secret_param" {
+  type = string
+}
+
 variable "max_upload_bytes" {
   type    = number
   default = 26214400

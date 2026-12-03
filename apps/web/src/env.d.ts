@@ -2,6 +2,7 @@
 
 interface TurnstileRenderOptions {
   sitekey: string;
+  action?: string;
   theme?: "light" | "dark" | "auto";
   size?: "normal" | "compact" | "flexible";
   appearance?: "always" | "execute" | "interaction-only";

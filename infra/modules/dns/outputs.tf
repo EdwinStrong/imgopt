@@ -13,3 +13,12 @@ output "turnstile_secret_parameter_name" {
 output "rate_limit_rule_id" {
   value = var.rate_limit_enabled ? cloudflare_ruleset.upload_rate_limit[0].id : null
 }
+
+output "origin_secret" {
+  value     = random_password.origin_secret.result
+  sensitive = true
+}
+
+output "origin_secret_parameter_name" {
+  value = aws_ssm_parameter.origin_secret.name
+}

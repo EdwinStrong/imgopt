@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import mimetypes
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated
 
@@ -26,7 +27,9 @@ from imgopt.adapters.outbound.local.in_memory_jobs import InMemoryJobRepository
 from imgopt.application.create_upload.command import CreateUploadCommand
 from imgopt.application.get_job.query import GetJobQuery
 from imgopt.application.request_download.query import RequestDownloadQuery
+from imgopt.config import Settings
 from imgopt.domain.errors import (
+    InvalidClientIp,
     JobNotFound,
     JobNotReady,
     UnsupportedContentType,
@@ -50,25 +53,19 @@ router.responses = {
 }
 
 
-def client_ip(request: Request) -> str | None:
-    """Read the client address forwarded by Cloudflare/CloudFront."""
+def client_ip(request: Request, settings: Settings) -> str | None:
+    """Return the client address for the active profile, failing closed."""
 
-    cloudflare = request.headers.get("cf-connecting-ip")
-    if cloudflare:
-        return cloudflare.strip() or None
+    if settings.app_profile == "local":
+        return request.client.host if request.client else None
 
-    viewer = request.headers.get("cloudfront-viewer-address")
-    if viewer:
-        if viewer.startswith("["):
-            end = viewer.find("]")
-            return viewer[1:end] if end > 0 else viewer
-        return viewer.rsplit(":", 1)[0]
-
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",", 1)[0].strip() or None
-
-    return request.client.host if request.client else None
+    raw = (request.headers.get("cf-connecting-ip") or "").strip()
+    if not raw:
+        raise InvalidClientIp("The client address is missing.")
+    try:
+        return str(ip_address(raw))
+    except ValueError as exc:
+        raise InvalidClientIp("The client address is invalid.") from exc
 
 
 @router.post(
@@ -99,7 +96,7 @@ def create_upload(
             size=payload.bytes,
             tool=payload.tool,
             turnstile_token=turnstile_response or "",
-            remote_ip=client_ip(request),
+            remote_ip=client_ip(request, container.settings),
         )
     )
     return to_create_upload_response(result)

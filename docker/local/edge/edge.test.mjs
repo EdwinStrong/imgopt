@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 
 import {
   buildCloudFrontEvent,
+  clientIpFromRequest,
   loadPublicKey,
+  proxyHeaders,
   runCloudFrontFunction,
   SignedUrlError,
   verifySignedRequest,
@@ -171,6 +173,58 @@ test("router.js redirects the root by language and rewrites directory URLs", asy
     buildCloudFrontEvent({ method: "GET", uri: "/en/privacy", headers: {} }),
   );
   assert.equal(nested.uri, "/en/privacy/index.html");
+});
+
+test("origin_auth.js accepts the shared secret and rejects everything else", async () => {
+  const source = await readFile(`${functionsDir}/origin_auth.js`, "utf8");
+  const rendered = source.replaceAll("__ORIGIN_SECRET__", "test-origin-secret");
+
+  const allowed = runCloudFrontFunction(
+    rendered,
+    buildCloudFrontEvent({
+      method: "POST",
+      uri: "/api/v1/uploads",
+      headers: { "x-imgopt-origin-auth": "test-origin-secret" },
+    }),
+  );
+  assert.equal(allowed.uri, "/api/v1/uploads");
+
+  for (const headers of [{}, { "x-imgopt-origin-auth": "wrong" }]) {
+    const blocked = runCloudFrontFunction(
+      rendered,
+      buildCloudFrontEvent({ method: "POST", uri: "/api/v1/uploads", headers }),
+    );
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.headers["content-type"].value, "application/problem+json");
+    assert.equal(JSON.parse(blocked.body).status, 403);
+  }
+});
+
+test("local edge replaces a spoofed CF-Connecting-IP with the socket address", () => {
+  assert.equal(
+    clientIpFromRequest({ socket: { remoteAddress: "::ffff:203.0.113.9" } }),
+    "203.0.113.9",
+  );
+  assert.equal(
+    clientIpFromRequest({ socket: { remoteAddress: "2001:db8::1" } }),
+    "2001:db8::1",
+  );
+  assert.equal(clientIpFromRequest({}), "127.0.0.1");
+
+  const headers = proxyHeaders({
+    headers: {
+      host: "localhost:8080",
+      "cf-connecting-ip": "198.51.100.99",
+      "content-length": "12",
+    },
+    socket: { remoteAddress: "::ffff:203.0.113.9" },
+  });
+
+  assert.equal(headers["cf-connecting-ip"], "203.0.113.9");
+  assert.equal(headers["x-forwarded-proto"], "http");
+  assert.equal(headers["x-forwarded-host"], "localhost:8080");
+  assert.equal(headers.host, undefined);
+  assert.equal(headers["content-length"], undefined);
 });
 
 test("files.js removes the /files prefix", async () => {
