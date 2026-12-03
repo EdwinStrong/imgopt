@@ -243,29 +243,31 @@ Small is still under the 50 MiB direct-Lambda limit, but the margin is small;
 keep the S3 artifact path as the fallback once the Lambda handler and its
 dependencies are added.
 
-To build the deployable ZIP:
+To build the deployable Lambda ZIP:
 
-```bash
-docker create --name imgopt-ocr-runtime imgopt-ocr-runtime
-mkdir -p artifact
-docker cp imgopt-ocr-runtime:/opt/ocr/imgopt-ocr artifact/
-docker cp imgopt-ocr-runtime:/opt/ocr/libonnxruntime.so.1.28.0 artifact/
-docker cp imgopt-ocr-runtime:/opt/ocr/libonnxruntime_providers_shared.so artifact/
-docker cp imgopt-ocr-runtime:/opt/ocr/libpdfium.so artifact/
-docker rm imgopt-ocr-runtime
-python scripts/ocr/package_artifact.py \
-  --binary ./artifact/imgopt-ocr \
-  --libs ./artifact \
-  --models .local/ocr-models \
-  --size small
+```powershell
+.\scripts\local\build-ocr.ps1
 ```
 
-Copy the files individually, not `/opt/ocr`: the container has a
-`libonnxruntime.so.1` symlink that Windows `docker cp` cannot always create.
-`package_artifact.py` recreates that symlink entry in the ZIP.
+That script builds the `lambda` target of `docker/ocr/Dockerfile` inside
+Amazon Linux 2023, copies `bootstrap` and the pinned native libraries out of
+the image, and calls `scripts/ocr/package_lambda.py`. The ZIP layout is:
 
-The script prints raw and ZIP sizes and warns when the 50 MiB direct-Lambda
-limit is crossed. Medium is not packaged.
+    bootstrap
+    libonnxruntime.so.1
+    libonnxruntime_providers_shared.so
+    libpdfium.so
+    models/pp-ocrv6_*_det.onnx
+    models/pp-ocrv6_*_rec.onnx
+    models/ppocrv6_*_dict.txt
+
+`package_lambda.py` prints raw and ZIP sizes and warns when the 50 MiB
+direct-Lambda limit is crossed. Medium is not packaged. The Dockerfile strips
+`libpdfium.so` (8,093,160 -> 6,891,744 bytes) and the Cargo release profile
+handles the `bootstrap` binary.
+
+The CLI image still uses `scripts/ocr/package_artifact.py`; it is not part of
+the Lambda artifact.
 
 ## Test coverage
 
@@ -391,24 +393,74 @@ Floci, through the real edge/API/S3/SQS path:
 | Signed JSON/Markdown downloads | passed through the local edge |
 | Browser (Playwright, `/es/ocr`) | passed; upload, poll and both downloads |
 | Image regression (`upload.spec`, `signed-url.spec`) | passed |
-| Artifact ZIP, small | 89.6 MiB raw / 48.5 MiB ZIP |
+| Artifact ZIP, small | 87.2 MiB raw / 47.9 MiB ZIP |
 
-The 48.5 MiB ZIP is still under the 50 MiB direct-Lambda limit but the margin is
-small. Keep the S3 code path (`lambda/ocr.zip`) ready for the production
-handler and dependencies.
+Re-run on 2026-12-03 after the size audit: the same BOE PNG returned
+confidence 0.9934 and the 3-page Quixote scan 0.9793, matching the pre-audit
+values. The artifact shrank from 48.5 to 47.9 MiB (89.6 to 87.2 MiB raw) by
+disabling unused AWS SDK features (SSO, `credential_process`, SigV4a) and
+stripping `libpdfium.so`.
 
-Cold start and concurrency were not measured; the local Floci Lambda is a
+The 47.9 MiB ZIP leaves about 2.1 MiB under the 50 MiB direct-Lambda limit.
+Keep the S3 code path (`lambda/ocr.zip`) ready for the production handler and
+dependencies.
+
+Floci cold start is about 1 s for a text-layer PDF; the first OCR page adds
+about 2.5 s of model load. These are local container numbers, not AWS Lambda
+init durations. Concurrency was not measured; the local Floci Lambda is a
 single-instance check. The 3-page PDF is slower per page (10.4 s) than the
 phase-1 release benchmark (7.56 s) because it includes PDF render and runs in
 the Lambda runtime.
 
+## Cost envelope and free-tier guardrails
+
+Estimates from local measurements, not a production bill. Lambda bills
+GB-seconds from the first millisecond of each invocation, including init.
+
+| Scenario | GB-s per job | Jobs inside 400,000 GB-s |
+|---|---:|---:|
+| Text-layer PDF, 1 page | ~0.09 | request-bound (~1M) |
+| Scanned image or 1 OCR page, small | ~22.7 | ~17,600 |
+| 20-page scanned PDF at 7.56 s/page | ~455 | ~880 |
+| 20-page scanned PDF at 10.4 s/page | ~625 | ~640 |
+
+The 400,000 GB-s and 1M requests always-free allowance is shared with the
+image worker and applies to both x86 and ARM. At 3.008 GB, the scanned-page
+cost dominates long before the request count matters.
+
+Guardrails:
+
+- The 20-page cap bounds the worst case at roughly 455-625 GB-s per job.
+  Validate size, format and page count before enqueuing OCR so invalid jobs do
+  not consume model time.
+- Permanent validation/PDF errors fail after the first receive. Transient
+  retries stop at three receives; every retry re-runs OCR from scratch.
+- Text-layer PDFs never load models and stay at tens of milliseconds.
+- Keep `small` and 300 DPI as the default. `tiny` is ~3.5x faster but drops the
+  BOE confidence from 0.993 to 0.981; 200 DPI saves ~15% only on double-page
+  scans and changes recognized text, so neither is a free win.
+- Set reserved concurrency on the OCR Lambda in production as a hard cost cap
+  and to protect the shared account concurrency.
+- Beyond the free tier, x86 duration is $0.0000166667/GB-s and ARM
+  $0.0000133334/GB-s, about $0.00038 and $0.00030 per scanned page at 22.7
+  GB-s. ARM64 is therefore a cost lever only after free-tier exhaustion; it
+  needs an ARM build of ONNX Runtime and PDFium and its own benchmark.
+- CloudFront (1 TB + 10M requests), SQS (1M requests) and Lambda requests have
+  their own free allowances; S3 storage, DynamoDB on-demand and data transfer
+  do not. Keep the 7-day log retention and short artifact TTL described in the
+  open items.
+
 ## Open items
 
-- Measure cold start, concurrency and the 20-page path inside Floci/Lambda; the
-  current local check is one request at a time.
+- Measure AWS Lambda cold start, concurrency and the 20-page path; Floci gives
+  ~1 s text-layer init and ~2.5 s model load, but those are local container
+  numbers.
+- Production Terraform for the OCR table, queue, role, S3 notification and
+  Lambda is not written yet. Include reserved concurrency as a cost cap, an
+  artifact TTL and 7-day log retention.
 - Merge text layer and OCR output on mixed pages; improve OCR reading order.
 - Verify PP-OCRv6 weight redistribution terms and add third-party notices for
   PDFium, `liteparse`, ONNX Runtime and the models before shipping.
 - Dense index pages still use detector limit 960; tiling is a later optimization.
-- Production Terraform for the OCR table, queue, role, S3 notification and
-  Lambda is not written yet; only the local Floci provisioner exists.
+- `liteparse` pulls `image/default-formats` (EXR and other decoders). A minimal
+  feature build is the next artifact-size lever after the current 47.9 MiB ZIP.

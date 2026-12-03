@@ -22,9 +22,26 @@ rust-version = "1.85"
 anyhow = "1.0"
 async-trait = "0.1"
 avif-parse = "2.1"
-aws-config = "1.13"
-aws-sdk-dynamodb = "1.141"
-aws-sdk-s3 = "1.163"
+# Lambda credentials come from the execution role/environment. SSO and
+# credential_process are only needed for interactive developer profiles and
+# pull large SDK trees into the deployment package.
+aws-config = { version = "1.13", default-features = false, features = [
+  "behavior-version-latest",
+  "default-https-client",
+  "rt-tokio",
+] }
+aws-sdk-dynamodb = { version = "1.141", default-features = false, features = [
+  "default-https-client",
+  "rt-tokio",
+  "rustls",
+] }
+# S3 does not use multi-region access points, so SigV4a is dead weight.
+aws-sdk-s3 = { version = "1.163", default-features = false, features = [
+  "default-https-client",
+  "http-1x",
+  "rt-tokio",
+  "rustls",
+] }
 aws_lambda_events = { version = "1.2", features = ["s3", "sqs"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6", features = ["derive"] }

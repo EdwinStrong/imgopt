@@ -112,6 +112,13 @@ nearly identical and quality gets worse.
 
 Use 300 DPI.
 
+Those numbers are single A4 prose pages. On a double-page Quixote scan
+(5756 x 8347 at 300 DPI), 200 DPI is measurably cheaper: three pages took
+29.1-29.3 s versus 33.8-36.8 s at 300 DPI on the same 2-vCPU container (~15%).
+The text is not identical (page 1 similarity 0.972, pages 2-3 above 0.99), so
+200 DPI is a speed lever only for double-page scans and needs an adaptive
+render cap; the default stays at 300 DPI.
+
 ### Threads
 
 300 DPI, four pages:
@@ -220,7 +227,9 @@ arm64/musl and is untouched.
    headers on degraded scans are visibly weaker.
 3. **Reject medium for v1.** No measurable CER gain over small, 4.6× slower, and
    a 107.7 MiB artifact.
-4. **Render at 300 DPI as JPEG q90.** 200 DPI does not save time and hurts CER.
+4. **Render at 300 DPI as JPEG q90.** 200 DPI does not save time on single A4
+   pages and hurts CER; on double-page scans it is ~15% faster but changes the
+   text. Keep 300 DPI as the default.
 5. **Use 2 threads at 3,008 MB (2 vCPU).** 1,769 MB/1 thread is the cheaper
    fallback; 4 threads only for 4 vCPU.
 6. **Keep the detector limit at 960 for v1.** Dense index pages still reach ~92%

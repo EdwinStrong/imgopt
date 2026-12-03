@@ -10,6 +10,7 @@ ARG PDFIUM_URL=https://github.com/run-llama/pdfium-binaries/releases/download/ch
 ARG PDFIUM_SHA256=8562f2b56bff77b1a9f559807fb4133a3897d5228973b3593cf56fc537c3cb8d
 
 RUN dnf install -y \
+      binutils \
       ca-certificates \
       findutils \
       gcc \
@@ -46,6 +47,7 @@ RUN mkdir -p /opt/pdfium /tmp/pdfium \
   && curl -fsSL "$PDFIUM_URL" -o /tmp/pdfium/pdfium.tgz \
   && echo "$PDFIUM_SHA256  /tmp/pdfium/pdfium.tgz" | sha256sum -c - \
   && tar -xzf /tmp/pdfium/pdfium.tgz -C /opt/pdfium \
+  && strip --strip-unneeded /opt/pdfium/lib/libpdfium.so \
   && rm -rf /tmp/pdfium
 
 ENV ORT_LIB_LOCATION=/opt/onnxruntime/lib \
