@@ -131,7 +131,9 @@ cannot mask an API response.
 1. Apply `infra/bootstrap` once and copy the role ARNs into GitHub variables.
 2. Generate the CloudFront key pair and upload the private key to SSM.
 3. Add the Cloudflare API token, account id and zone id as GitHub secrets.
-4. Run the `Deploy dev` workflow, then tag a release for production.
+4. Merge the pull request into `main`; the `Deploy dev` workflow runs
+   automatically. To ship production, publish a GitHub Release with a `v*` tag
+   from `main`. `workflow_dispatch` remains available for manual redeploys.
 
 Detailed steps, including the Cloudflare token scopes and the artifact build, are
 in [`infra/README.md`](infra/README.md).
