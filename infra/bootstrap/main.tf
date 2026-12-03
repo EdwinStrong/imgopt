@@ -131,7 +131,7 @@ data "aws_iam_policy_document" "assume_plan" {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "${local.github_subject}:pull_request",
+        "${local.github_subject}:environment:plan",
         "${local.github_subject}:ref:refs/heads/main",
       ]
     }
@@ -159,6 +159,35 @@ data "aws_iam_policy_document" "assume_prod" {
       values   = ["${local.github_subject}:environment:production"]
     }
   }
+}
+
+data "aws_iam_policy_document" "deploy_boundary" {
+  statement {
+    sid       = "AllowProjectServices"
+    actions   = ["*"]
+    resources = ["*"]
+  }
+
+  # A permissions boundary can only cap the role, so it allows the project
+  # services and then removes the primitives that turn a compromised deploy
+  # into account administration.
+  statement {
+    sid    = "DenyPrivilegeEscalation"
+    effect = "Deny"
+    actions = [
+      "account:*",
+      "iam:*",
+      "organizations:*",
+      "sts:AssumeRole",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "deploy_boundary" {
+  name        = "${var.project_name}-deploy-boundary"
+  description = "Caps the API and worker execution roles so they cannot become account administrators."
+  policy      = data.aws_iam_policy_document.deploy_boundary.json
 }
 
 data "aws_iam_policy_document" "deploy" {
@@ -197,30 +226,77 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   statement {
-    sid     = "ProjectRoles"
-    actions = ["iam:Get*", "iam:List*", "iam:PassRole"]
+    sid     = "ProjectRoleRead"
+    actions = ["iam:Get*", "iam:List*"]
     resources = [
       "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
+      "arn:aws:iam::${local.account_id}:policy/${var.project_name}-*",
+    ]
+  }
+
+  # Terraform only manages the API and worker execution roles. Keeping the
+  # deploy role away from its own role (and from the plan/prod roles) removes
+  # the easiest path from a compromised deploy to account administration.
+  statement {
+    sid = "ProjectRolePolicy"
+    actions = [
+      "iam:DeleteRole",
+      "iam:DeleteRolePolicy",
+      "iam:GetRolePolicy",
+      "iam:PutRolePolicy",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:UpdateRole",
+    ]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-api-*",
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-worker-*",
     ]
   }
 
   statement {
-    sid = "ProjectRoleManagement"
-    actions = [
-      "iam:CreateRole",
-      "iam:DeleteRole",
-      "iam:UpdateRole",
-      "iam:PutRolePolicy",
-      "iam:DeleteRolePolicy",
-      "iam:GetRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
-      "iam:TagRole",
-      "iam:UntagRole",
-    ]
+    sid     = "ProjectRoleCreation"
+    actions = ["iam:CreateRole"]
     resources = [
-      "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-api-*",
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-worker-*",
     ]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.deploy_boundary.arn]
+    }
+  }
+
+  statement {
+    sid     = "ProjectRoleBoundary"
+    actions = ["iam:PutRolePermissionsBoundary"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-api-*",
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-worker-*",
+    ]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.deploy_boundary.arn]
+    }
+  }
+
+  statement {
+    sid     = "PassProjectRolesToLambda"
+    actions = ["iam:PassRole"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-api-*",
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-worker-*",
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["lambda.amazonaws.com"]
+    }
   }
 }
 
@@ -249,6 +325,201 @@ data "aws_iam_policy_document" "state_read" {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.state.arn}/*"]
   }
+
+  # Terraform 1.10+ uses an S3 lock file. Plan needs to create and release it,
+  # but never to write the state itself.
+  statement {
+    sid     = "TerraformStateLock"
+    actions = ["s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      "${aws_s3_bucket.state.arn}/envs/dev/terraform.tfstate.tflock",
+      "${aws_s3_bucket.state.arn}/envs/prod/terraform.tfstate.tflock",
+    ]
+  }
+}
+
+# The plan role is reachable from pull requests, so it only reads the
+# metadata Terraform needs to refresh. It deliberately has no object reads on
+# uploads/outputs and no item operations on DynamoDB.
+data "aws_iam_policy_document" "plan_read" {
+  statement {
+    sid = "ProjectS3Metadata"
+    actions = [
+      "s3:GetAccelerateConfiguration",
+      "s3:GetAnalyticsConfiguration",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketLocation",
+      "s3:GetBucketLogging",
+      "s3:GetBucketNotification",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketOwnershipControls",
+      "s3:GetBucketPolicy",
+      "s3:GetBucketPolicyStatus",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketTagging",
+      "s3:GetBucketVersioning",
+      "s3:GetBucketWebsite",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetIntelligentTieringConfiguration",
+      "s3:GetInventoryConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetMetricsConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:ListBucket",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListBucketVersions",
+    ]
+    resources = ["arn:aws:s3:::${var.project_name}-*"]
+  }
+
+  statement {
+    sid = "ProjectDynamoDbMetadata"
+    actions = [
+      "dynamodb:DescribeContinuousBackups",
+      "dynamodb:DescribeContributorInsights",
+      "dynamodb:DescribeKinesisStreamingDestination",
+      "dynamodb:DescribeTable",
+      "dynamodb:DescribeTableReplicaAutoScaling",
+      "dynamodb:DescribeTimeToLive",
+      "dynamodb:GetResourcePolicy",
+      "dynamodb:ListTagsOfResource",
+    ]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${local.account_id}:table/${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectSqsMetadata"
+    actions = [
+      "sqs:GetQueueAttributes",
+      "sqs:GetQueueUrl",
+      "sqs:ListQueueTags",
+    ]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${local.account_id}:${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectLambdaMetadata"
+    actions = [
+      "lambda:GetFunction",
+      "lambda:GetFunctionCodeSigningConfig",
+      "lambda:GetFunctionConcurrency",
+      "lambda:GetFunctionConfiguration",
+      "lambda:GetFunctionEventInvokeConfig",
+      "lambda:GetFunctionRecursionConfig",
+      "lambda:GetFunctionUrlConfig",
+      "lambda:GetPolicy",
+      "lambda:GetRuntimeManagementConfig",
+      "lambda:ListTags",
+      "lambda:ListVersionsByFunction",
+    ]
+    resources = [
+      "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid     = "ProjectIamMetadata"
+    actions = ["iam:Get*", "iam:List*"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${var.project_name}-*",
+      "arn:aws:iam::${local.account_id}:policy/${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectSsmMetadata"
+    actions = [
+      "ssm:GetParameter",
+      "ssm:GetParameterHistory",
+      "ssm:GetParameters",
+      "ssm:GetParametersByPath",
+      "ssm:ListTagsForResource",
+    ]
+    resources = [
+      "arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter/${var.project_name}/*",
+    ]
+  }
+
+  statement {
+    sid       = "ProjectSsmList"
+    actions   = ["ssm:DescribeParameters"]
+    resources = ["*"]
+  }
+
+  # DescribeLogGroups and DescribeAlarms do not support resource-level
+  # permissions; neither action returns log or metric contents.
+  statement {
+    sid = "ProjectLogsMetadata"
+    actions = [
+      "logs:DescribeLogGroups",
+      "logs:DescribeLogStreams",
+      "logs:GetLogGroupFields",
+      "logs:ListTagsForResource",
+      "logs:ListTagsLogGroup",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ProjectCloudWatchMetadata"
+    actions = [
+      "cloudwatch:DescribeAlarmHistory",
+      "cloudwatch:DescribeAlarms",
+      "cloudwatch:GetDashboard",
+      "cloudwatch:ListDashboards",
+      "cloudwatch:ListTagsForResource",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ProjectSnsMetadata"
+    actions = [
+      "sns:GetSubscriptionAttributes",
+      "sns:GetTopicAttributes",
+      "sns:ListSubscriptionsByTopic",
+      "sns:ListTagsForResource",
+    ]
+    resources = [
+      "arn:aws:sns:${var.aws_region}:${local.account_id}:${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid       = "ProjectAcmMetadata"
+    actions   = ["acm:DescribeCertificate", "acm:GetCertificate", "acm:ListCertificates", "acm:ListTagsForCertificate"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectCloudFrontMetadata"
+    actions   = ["cloudfront:Describe*", "cloudfront:Get*", "cloudfront:List*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectBudgetsMetadata"
+    actions   = ["budgets:Describe*", "budgets:ViewBudget"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectTags"
+    actions   = ["tag:GetResources"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "Identity"
+    actions   = ["sts:GetCallerIdentity"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "plan_state" {
@@ -257,9 +528,10 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.state_read.json
 }
 
-resource "aws_iam_role_policy_attachment" "plan_readonly" {
-  role       = aws_iam_role.plan.name
-  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+resource "aws_iam_role_policy" "plan_read" {
+  name   = "${var.project_name}-plan-read"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_read.json
 }
 
 resource "aws_iam_role_policy" "dev" {
