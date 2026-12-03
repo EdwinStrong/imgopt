@@ -54,4 +54,4 @@ class Settings(BaseSettings):
     download_url_ttl_seconds: int = 600
 
     log_level: str = "INFO"
-    openapi_docs: bool = True
+    openapi_docs: bool = False
