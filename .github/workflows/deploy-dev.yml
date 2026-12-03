@@ -1,5 +1,7 @@
 name: Deploy dev
 
+# Dev deploys every change that lands on main. Production ships from a
+# published GitHub Release (see release.yml).
 on:
   push:
     branches: [main]
