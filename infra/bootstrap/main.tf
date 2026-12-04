@@ -128,8 +128,8 @@ data "aws_iam_policy_document" "assume_plan" {
     }
 
     # The plan role is only assumable from workflows on main. The plan
-    # workflow is dispatched manually from main and checks out the reviewed
-    # pull request head, so a PR-triggered workflow can never assume it.
+    # workflow plans main only; it never checks out a pull request head, so a
+    # PR-triggered workflow can never assume it.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
@@ -338,9 +338,9 @@ data "aws_iam_policy_document" "state_read" {
   }
 }
 
-# The plan role is reachable from pull requests, so it only reads the
-# metadata Terraform needs to refresh. It deliberately has no object reads on
-# uploads/outputs and no item operations on DynamoDB.
+# The plan role only runs on trusted main, so it reads the metadata Terraform
+# needs to refresh. It deliberately has no object reads on uploads/outputs and
+# no item operations on DynamoDB.
 data "aws_iam_policy_document" "plan_read" {
   statement {
     sid = "ProjectS3Metadata"
