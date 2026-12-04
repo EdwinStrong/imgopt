@@ -21,3 +21,9 @@ variable "force_destroy" {
   type        = bool
   default     = false
 }
+
+variable "enable_ocr" {
+  description = "Create the OCR jobs table, queue, DLQ and S3 notification. Enable only in environments running the OCR Lambda."
+  type        = bool
+  default     = false
+}

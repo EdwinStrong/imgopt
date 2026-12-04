@@ -31,7 +31,7 @@ jobs:
       - name: Placeholder artifacts for plan
         run: |
           mkdir -p build
-          touch build/api.zip build/worker.zip
+          touch build/api.zip build/worker.zip build/ocr.zip
 
       - name: Plan dev
         working-directory: infra/envs/dev

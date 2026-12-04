@@ -454,7 +454,10 @@ def ocr_environment() -> dict[str, str]:
             "OCR_JOBS_TABLE": OCR_JOBS_TABLE,
             "OCR_MODELS_DIR": "/var/task/models",
             "OCR_MODEL_SIZE": os.environ.get("IMGOPT_OCR_MODEL_SIZE", "small"),
-            "OCR_THREADS": "2",
+            "OCR_WORKERS": os.environ.get("IMGOPT_OCR_WORKERS", "5"),
+            "OCR_THREADS": os.environ.get("IMGOPT_OCR_THREADS", "1"),
+            "OCR_OPT_LEVEL": os.environ.get("IMGOPT_OCR_OPT_LEVEL", "3"),
+            "OCR_ALLOW_SPINNING": os.environ.get("IMGOPT_OCR_ALLOW_SPINNING", "false"),
             "OCR_DPI": "300",
             "OCR_DET_LIMIT": "960",
             "RUST_LOG": "info,ort=warn,oar_ocr=warn",
@@ -484,6 +487,7 @@ def ensure_function(
     function_name: str,
     description: str,
     timeout: int,
+    memory_mb: int,
     environment: dict[str, str],
     s3_key: str,
 ) -> str | None:
@@ -512,7 +516,7 @@ def ensure_function(
             Role=role_arn,
             Code=code,
             Architectures=["x86_64"],
-            MemorySize=3008,
+            MemorySize=memory_mb,
             Timeout=timeout,
             Environment=env,
         )
@@ -524,7 +528,7 @@ def ensure_function(
             Runtime="provided.al2023",
             Handler="bootstrap",
             Role=role_arn,
-            MemorySize=3008,
+            MemorySize=memory_mb,
             Timeout=timeout,
             Environment=env,
         )
@@ -551,6 +555,7 @@ def ensure_worker(lam, iam, s3, worker_zip: Path | None) -> str | None:
         function_name=WORKER_FUNCTION,
         description="imgopt Rust image pipeline (local)",
         timeout=120,
+        memory_mb=3008,
         environment=worker_environment(),
         s3_key="lambda/worker.zip",
     )
@@ -566,6 +571,7 @@ def ensure_ocr_worker(lam, iam, s3, ocr_zip: Path | None) -> str | None:
         function_name=OCR_FUNCTION,
         description="imgopt local OCR pipeline (PP-OCRv6)",
         timeout=900,
+        memory_mb=int(os.environ.get("IMGOPT_OCR_MEMORY_MB", "8846")),
         environment=ocr_environment(),
         s3_key="lambda/ocr.zip",
     )

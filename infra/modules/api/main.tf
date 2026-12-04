@@ -44,10 +44,33 @@ data "aws_iam_policy_document" "api" {
     resources = [var.jobs_table_arn]
   }
 
+  dynamic "statement" {
+    for_each = var.ocr_jobs_table_arn != "" ? [1] : []
+
+    content {
+      sid = "OcrJobsTable"
+      actions = [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+      ]
+      resources = [var.ocr_jobs_table_arn]
+    }
+  }
+
   statement {
     sid       = "UploadPresign"
     actions   = ["s3:PutObject"]
     resources = ["${var.uploads_bucket_arn}/uploads/*"]
+  }
+
+  dynamic "statement" {
+    for_each = var.ocr_jobs_table_arn != "" ? [1] : []
+
+    content {
+      sid       = "OcrUploadPresign"
+      actions   = ["s3:PutObject"]
+      resources = ["${var.uploads_bucket_arn}/ocr/uploads/*"]
+    }
   }
 
   statement {
@@ -88,29 +111,32 @@ resource "aws_lambda_function" "api" {
   tags                           = local.tags
 
   environment {
-    variables = {
-      PORT                          = "8080"
-      AWS_LAMBDA_EXEC_WRAPPER       = "/opt/bootstrap"
-      AWS_LWA_READINESS_CHECK_PATH  = "/healthz"
-      IMGOPT_APP_PROFILE            = "aws"
-      IMGOPT_AWS_REGION             = var.region
-      IMGOPT_JOBS_TABLE             = var.jobs_table_name
-      IMGOPT_UPLOADS_BUCKET         = var.uploads_bucket_name
-      IMGOPT_OUTPUTS_BUCKET         = var.outputs_bucket_name
-      IMGOPT_CLOUDFRONT_DOMAIN      = var.domain_name
-      IMGOPT_CLOUDFRONT_KEY_PAIR_ID = var.key_pair_id
-      IMGOPT_CLOUDFRONT_KEY_PARAM   = var.cloudfront_key_param
-      IMGOPT_TURNSTILE_SECRET_PARAM = var.turnstile_secret_param
-      IMGOPT_TURNSTILE_HOSTNAME     = var.domain_name
-      IMGOPT_ORIGIN_SECRET_PARAM    = var.origin_secret_param
-      IMGOPT_OPENAPI_DOCS           = "false"
-      IMGOPT_PUBLIC_BASE_URL        = "https://${var.domain_name}"
-      IMGOPT_MAX_UPLOAD_BYTES       = tostring(var.max_upload_bytes)
-      IMGOPT_MAX_PIXELS             = tostring(var.max_pixels)
-      IMGOPT_MAX_SIDE               = tostring(var.max_side)
-      IMGOPT_RATE_LIMIT_PER_HOUR    = tostring(var.rate_limit_per_hour)
-      IMGOPT_LOG_LEVEL              = var.log_level
-    }
+    variables = merge(
+      {
+        PORT                          = "8080"
+        AWS_LAMBDA_EXEC_WRAPPER       = "/opt/bootstrap"
+        AWS_LWA_READINESS_CHECK_PATH  = "/healthz"
+        IMGOPT_APP_PROFILE            = "aws"
+        IMGOPT_AWS_REGION             = var.region
+        IMGOPT_JOBS_TABLE             = var.jobs_table_name
+        IMGOPT_UPLOADS_BUCKET         = var.uploads_bucket_name
+        IMGOPT_OUTPUTS_BUCKET         = var.outputs_bucket_name
+        IMGOPT_CLOUDFRONT_DOMAIN      = var.domain_name
+        IMGOPT_CLOUDFRONT_KEY_PAIR_ID = var.key_pair_id
+        IMGOPT_CLOUDFRONT_KEY_PARAM   = var.cloudfront_key_param
+        IMGOPT_TURNSTILE_SECRET_PARAM = var.turnstile_secret_param
+        IMGOPT_TURNSTILE_HOSTNAME     = var.domain_name
+        IMGOPT_ORIGIN_SECRET_PARAM    = var.origin_secret_param
+        IMGOPT_OPENAPI_DOCS           = "false"
+        IMGOPT_PUBLIC_BASE_URL        = "https://${var.domain_name}"
+        IMGOPT_MAX_UPLOAD_BYTES       = tostring(var.max_upload_bytes)
+        IMGOPT_MAX_PIXELS             = tostring(var.max_pixels)
+        IMGOPT_MAX_SIDE               = tostring(var.max_side)
+        IMGOPT_RATE_LIMIT_PER_HOUR    = tostring(var.rate_limit_per_hour)
+        IMGOPT_LOG_LEVEL              = var.log_level
+      },
+      var.ocr_jobs_table_name != "" ? { IMGOPT_OCR_JOBS_TABLE = var.ocr_jobs_table_name } : {},
+    )
   }
 
   logging_config {
