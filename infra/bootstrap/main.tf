@@ -127,13 +127,13 @@ data "aws_iam_policy_document" "assume_plan" {
       values   = ["sts.amazonaws.com"]
     }
 
+    # The plan role is only assumable from workflows on main. The plan
+    # workflow is dispatched manually from main and checks out the reviewed
+    # pull request head, so a PR-triggered workflow can never assume it.
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "${local.github_subject}:environment:plan",
-        "${local.github_subject}:ref:refs/heads/main",
-      ]
+      values   = ["${local.github_subject}:ref:refs/heads/main"]
     }
   }
 }
