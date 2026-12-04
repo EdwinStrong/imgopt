@@ -1,9 +1,12 @@
 locals {
   jobs_table     = "${var.project_name}-jobs-${var.environment}"
+  ocr_jobs_table = "${var.project_name}-ocr-jobs-${var.environment}"
   uploads_bucket = "${var.project_name}-uploads-${var.environment}"
   outputs_bucket = "${var.project_name}-outputs-${var.environment}"
   jobs_queue     = "${var.project_name}-jobs-${var.environment}"
   jobs_dlq       = "${var.project_name}-jobs-dlq-${var.environment}"
+  ocr_queue      = "${var.project_name}-ocr-jobs-${var.environment}"
+  ocr_dlq        = "${var.project_name}-ocr-jobs-dlq-${var.environment}"
   common_tags = merge(var.tags, {
     Project     = var.project_name
     Environment = var.environment
@@ -13,6 +16,37 @@ locals {
 
 resource "aws_dynamodb_table" "jobs" {
   name         = local.jobs_table
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "PK"
+  range_key    = "SK"
+
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
+
+  point_in_time_recovery {
+    enabled = false
+  }
+
+  deletion_protection_enabled = var.environment == "prod"
+  tags                        = local.common_tags
+}
+
+resource "aws_dynamodb_table" "ocr_jobs" {
+  count = var.enable_ocr ? 1 : 0
+
+  name         = local.ocr_jobs_table
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "PK"
   range_key    = "SK"
@@ -83,6 +117,59 @@ data "aws_iam_policy_document" "queue" {
 resource "aws_sqs_queue_policy" "jobs" {
   queue_url = aws_sqs_queue.jobs.id
   policy    = data.aws_iam_policy_document.queue.json
+}
+
+resource "aws_sqs_queue" "ocr_dlq" {
+  count = var.enable_ocr ? 1 : 0
+
+  name                       = local.ocr_dlq
+  message_retention_seconds  = 345600
+  sqs_managed_sse_enabled    = true
+  visibility_timeout_seconds = 30
+  tags                       = local.common_tags
+}
+
+resource "aws_sqs_queue" "ocr" {
+  count = var.enable_ocr ? 1 : 0
+
+  name                       = local.ocr_queue
+  message_retention_seconds  = 345600
+  visibility_timeout_seconds = 5400
+  sqs_managed_sse_enabled    = true
+  tags                       = local.common_tags
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.ocr_dlq[0].arn
+    maxReceiveCount     = 3
+  })
+}
+
+data "aws_iam_policy_document" "ocr_queue" {
+  count = var.enable_ocr ? 1 : 0
+
+  statement {
+    sid       = "S3UploadEvents"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.ocr[0].arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["s3.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [aws_s3_bucket.uploads.arn]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "ocr" {
+  count = var.enable_ocr ? 1 : 0
+
+  queue_url = aws_sqs_queue.ocr[0].id
+  policy    = data.aws_iam_policy_document.ocr_queue[0].json
 }
 
 resource "aws_s3_bucket" "uploads" {
@@ -184,6 +271,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "uploads" {
       days_after_initiation = 1
     }
   }
+
+  rule {
+    id     = "expire-ocr-uploads"
+    status = "Enabled"
+
+    filter {
+      prefix = "ocr/uploads/"
+    }
+
+    expiration {
+      days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "outputs" {
@@ -243,5 +347,16 @@ resource "aws_s3_bucket_notification" "uploads" {
     filter_prefix = "uploads/"
   }
 
-  depends_on = [aws_sqs_queue_policy.jobs]
+  dynamic "queue" {
+    for_each = var.enable_ocr ? [1] : []
+
+    content {
+      id            = "ocr-uploads"
+      queue_arn     = aws_sqs_queue.ocr[0].arn
+      events        = ["s3:ObjectCreated:*"]
+      filter_prefix = "ocr/uploads/"
+    }
+  }
+
+  depends_on = [aws_sqs_queue_policy.jobs, aws_sqs_queue_policy.ocr]
 }

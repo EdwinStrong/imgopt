@@ -6,6 +6,10 @@ members = [
   "crates/adapters",
   "crates/lambda",
   "crates/cli",
+  "crates/ocr-domain",
+  "crates/ocr",
+  "crates/ocr-cli",
+  "crates/ocr-lambda",
 ]
 
 [workspace.package]
@@ -18,12 +22,20 @@ rust-version = "1.85"
 anyhow = "1.0"
 async-trait = "0.1"
 avif-parse = "2.1"
-aws-config = "1.13"
+# Lambda credentials come from the execution role/environment. SSO and
+# credential_process are only needed for interactive developer profiles and
+# pull large SDK trees into the deployment package.
+aws-config = { version = "1.13", default-features = false, features = [
+  "behavior-version-latest",
+  "default-https-client",
+  "rt-tokio",
+] }
 # The `rustls` default feature selects the legacy hyper 0.14 client, which
 # pulls rustls 0.21 / webpki 0.101 (RUSTSEC-2026-0098, -0099, -0104, -0382).
 # The modern `default-https-client` uses rustls 0.23 / webpki 0.103 instead.
 aws-sdk-dynamodb = { version = "1.141", default-features = false, features = ["default-https-client", "rt-tokio"] }
-aws-sdk-s3 = { version = "1.163", default-features = false, features = ["default-https-client", "http-1x", "rt-tokio", "sigv4a"] }
+# S3 does not use multi-region access points, so SigV4a is dead weight.
+aws-sdk-s3 = { version = "1.163", default-features = false, features = ["default-https-client", "http-1x", "rt-tokio"] }
 aws_lambda_events = { version = "1.2", features = ["s3", "sqs"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6", features = ["derive"] }
@@ -36,7 +48,9 @@ infer = "0.22"
 jpeg-encoder = "0.7"
 kamadak-exif = "0.6"
 lambda_runtime = "1.5"
+liteparse = { version = "=2.21.5", default-features = false }
 moxcms = "0.9"
+oar-ocr = { version = "=0.10.3", default-features = false, features = ["simd"] }
 oxipng = "10.2"
 # Keep the AVIF encoder pure Rust: the `asm` feature needs NASM on the host.
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
@@ -44,6 +58,7 @@ rgb = "0.8"
 ssimulacra2 = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing = "0.1"

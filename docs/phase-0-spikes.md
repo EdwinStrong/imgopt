@@ -13,6 +13,14 @@ production release. The results belong in the linked ADRs.
 | Cloudflare → CloudFront → Lambda | Pending | `curl -i -X POST https://<dev-domain>/api/v1/uploads` 11 times from one IP; the 11th should be 429 at the edge. Then submit the browser form and confirm Turnstile. | DNS-only + app rate limit (already implemented). |
 | Lossy WebP | Skipped | `image-webp` only encodes VP8L (lossless) in this build. | Ship a JPEG thumbnail for opaque images and lossless WebP for alpha; revisit with `libwebp` only if an arm64 spike passes. |
 
+## OCR engine spike (local)
+
+The local OCR engine spike is complete; see
+[`research/ocr-spike-2026-12.md`](research/ocr-spike-2026-12.md). It proves
+PP-OCRv6 quality and the AL2023 ZIP artifact locally, but it is not a deployed
+Lambda, API, or UI test. Phase 1 turns the result into the Rust core and CLI
+documented in [`ocr.md`](ocr.md).
+
 ## Why the spikes matter
 
 The main risk is not the code; it is the edge contract. OAC changes how CloudFront

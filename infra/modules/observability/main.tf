@@ -95,6 +95,69 @@ resource "aws_cloudwatch_metric_alarm" "worker_throttles" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "ocr_errors" {
+  count = var.ocr_function_name != "" ? 1 : 0
+
+  alarm_name          = "${var.project_name}-ocr-errors-${var.environment}"
+  alarm_description   = "The OCR Lambda failed"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Errors"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  tags                = local.tags
+
+  dimensions = {
+    FunctionName = var.ocr_function_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "ocr_throttles" {
+  count = var.ocr_function_name != "" ? 1 : 0
+
+  alarm_name          = "${var.project_name}-ocr-throttles-${var.environment}"
+  alarm_description   = "OCR Lambda is being throttled; jobs will queue behind the concurrency limit"
+  namespace           = "AWS/Lambda"
+  metric_name         = "Throttles"
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  tags                = local.tags
+
+  dimensions = {
+    FunctionName = var.ocr_function_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "ocr_dlq_depth" {
+  count = var.ocr_dlq_name != "" ? 1 : 0
+
+  alarm_name          = "${var.project_name}-ocr-dlq-depth-${var.environment}"
+  alarm_description   = "A message reached the OCR dead-letter queue"
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  tags                = local.tags
+
+  dimensions = {
+    QueueName = var.ocr_dlq_name
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "dlq_depth" {
   alarm_name          = "${var.project_name}-dlq-depth-${var.environment}"
   alarm_description   = "A message reached the dead-letter queue"

@@ -4,8 +4,8 @@ from datetime import timedelta
 
 import boto3
 
-from imgopt.application.ports import Clock, UploadTicket
-from imgopt.domain.values import ContentType, JobId
+from imgopt.application.ports import Clock, UploadContentType, UploadTicket
+from imgopt.domain.values import JobId
 
 
 class S3Uploads:
@@ -34,11 +34,12 @@ class S3Uploads:
         self,
         *,
         job_id: JobId,
-        content_type: ContentType,
+        content_type: UploadContentType,
         size: int,
         expires_in: int,
+        key: str | None = None,
     ) -> UploadTicket:
-        key = f"uploads/{job_id}/original"
+        key = key or f"uploads/{job_id}/original"
         presigned = self._presign_client.generate_presigned_post(
             Bucket=self._bucket,
             Key=key,

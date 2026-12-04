@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1
+# Smoke-test image: prove the OCR binary built on bookworm also runs on the
+# Lambda AL2023 userland (glibc 2.34). The artifact is copied from the spike
+# image so this builds without recompiling.
+FROM public.ecr.aws/lambda/provided:al2023
+
+COPY --from=imgopt-ocr-spike /out /out
+ENV LD_LIBRARY_PATH=/out
+
+ENTRYPOINT ["/out/imgopt-ocr-spike"]

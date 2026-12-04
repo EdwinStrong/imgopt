@@ -35,6 +35,16 @@ variable "jobs_table_arn" {
   type = string
 }
 
+variable "ocr_jobs_table_name" {
+  type    = string
+  default = ""
+}
+
+variable "ocr_jobs_table_arn" {
+  type    = string
+  default = ""
+}
+
 variable "uploads_bucket_name" {
   type = string
 }

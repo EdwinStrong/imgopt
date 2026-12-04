@@ -2,6 +2,14 @@ output "jobs_table_name" {
   value = aws_dynamodb_table.jobs.name
 }
 
+output "ocr_jobs_table_name" {
+  value = try(aws_dynamodb_table.ocr_jobs[0].name, "")
+}
+
+output "ocr_jobs_table_arn" {
+  value = try(aws_dynamodb_table.ocr_jobs[0].arn, "")
+}
+
 output "jobs_table_arn" {
   value = aws_dynamodb_table.jobs.arn
 }
@@ -44,4 +52,24 @@ output "dlq_url" {
 
 output "dlq_name" {
   value = aws_sqs_queue.dlq.name
+}
+
+output "ocr_queue_arn" {
+  value = try(aws_sqs_queue.ocr[0].arn, "")
+}
+
+output "ocr_queue_url" {
+  value = try(aws_sqs_queue.ocr[0].id, "")
+}
+
+output "ocr_dlq_arn" {
+  value = try(aws_sqs_queue.ocr_dlq[0].arn, "")
+}
+
+output "ocr_dlq_url" {
+  value = try(aws_sqs_queue.ocr_dlq[0].id, "")
+}
+
+output "ocr_dlq_name" {
+  value = try(aws_sqs_queue.ocr_dlq[0].name, "")
 }

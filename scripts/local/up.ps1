@@ -2,10 +2,14 @@
 param(
     [switch]$SkipWeb,
     [switch]$SkipWorker,
+    [switch]$SkipOcr,
     [switch]$NoOpen
 )
 
-$ErrorActionPreference = "Stop"
+# Docker and pnpm write progress to stderr. Windows PowerShell 5.1 treats that
+# as a terminating error when ErrorActionPreference is Stop, so keep Continue
+# and check $LASTEXITCODE explicitly after each native command.
+$ErrorActionPreference = "Continue"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 
@@ -22,12 +26,20 @@ if (-not (Test-Path ".env.local")) {
 if (-not $SkipWeb) {
     if (-not (Test-Path "node_modules")) {
         pnpm install --frozen-lockfile
+        if ($LASTEXITCODE -ne 0) { throw "pnpm install failed" }
     }
     pnpm --filter "@imgopt/web" build
+    if ($LASTEXITCODE -ne 0) { throw "web build failed" }
 }
 
 if (-not $SkipWorker) {
     & "$root/scripts/local/build-worker.ps1"
+    if (-not $?) { throw "worker build failed" }
+}
+
+if (-not $SkipOcr) {
+    & "$root/scripts/local/build-ocr.ps1"
+    if (-not $?) { throw "OCR build failed" }
 }
 
 docker compose up -d --build floci api edge

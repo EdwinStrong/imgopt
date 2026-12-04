@@ -4,8 +4,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from imgopt.application.ports import Clock, UploadTicket
-from imgopt.domain.values import ContentType, JobId
+from imgopt.application.ports import Clock, UploadContentType, UploadTicket
+from imgopt.domain.values import JobId
 
 
 class LocalObjectStorage:
@@ -20,13 +20,15 @@ class LocalObjectStorage:
         self,
         *,
         job_id: JobId,
-        content_type: ContentType,
+        content_type: UploadContentType,
         size: int,
         expires_in: int,
+        key: str | None = None,
     ) -> UploadTicket:
         del content_type, size
+        route = "ocr/uploads" if key and key.startswith("ocr/") else "uploads"
         return UploadTicket(
-            url=f"{self._base_url}/api/v1/dev/uploads/{job_id}",
+            url=f"{self._base_url}/api/v1/dev/{route}/{job_id}",
             fields={},
             expires_at=self._clock.now() + timedelta(seconds=expires_in),
         )
@@ -37,6 +39,12 @@ class LocalObjectStorage:
 
     def write_upload(self, job_id: JobId, data: bytes) -> Path:
         target = self._root / "uploads" / str(job_id) / "original"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return target
+
+    def write_ocr_upload(self, job_id: JobId, data: bytes) -> Path:
+        target = self._root / "ocr" / "uploads" / str(job_id) / "original"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         return target

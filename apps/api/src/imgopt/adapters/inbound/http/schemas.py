@@ -6,6 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from imgopt.domain.job import JobStage, JobStatus
+from imgopt.domain.ocr import (
+    OcrArtifactId,
+    OcrContentType,
+    OcrJobStage,
+    OcrJobStatus,
+)
 from imgopt.domain.values import ContentType, VariantId
 
 
@@ -111,3 +117,57 @@ class ProblemResponse(APIModel):
     detail: str
     code: str
     retry_after: int | None = None
+
+
+class OcrUploadRequest(APIModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(examples=["application/pdf"])
+    bytes: int = Field(gt=0)
+
+
+class OcrSourceSchema(APIModel):
+    filename: str
+    content_type: OcrContentType
+    bytes: int
+
+
+class OcrArtifactSchema(APIModel):
+    id: OcrArtifactId
+    format: str
+    bytes: int
+    pages: int
+    text_pages: int
+    ocr_pages: int
+    confidence: float | None = None
+
+
+class OcrJobSchema(APIModel):
+    id: str
+    status: OcrJobStatus
+    progress: int = Field(ge=0, le=100)
+    stage: OcrJobStage | None = None
+    source: OcrSourceSchema
+    artifacts: list[OcrArtifactSchema]
+    error: JobErrorSchema | None = None
+    created_at: datetime
+    expires_at: datetime
+
+
+class OcrCreateUploadResponse(APIModel):
+    job_id: str
+    status: OcrJobStatus
+    expires_at: datetime
+    upload: UploadTicketSchema
+
+
+class OcrLimitsSchema(APIModel):
+    max_upload_bytes: int
+    max_pages: int
+    dpi: int
+    accepted_content_types: list[OcrContentType]
+
+
+class OcrConfigResponse(APIModel):
+    limits: OcrLimitsSchema
+    model_size: str
+    retention_hours: int
