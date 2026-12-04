@@ -28,7 +28,8 @@ npm run all
 
 ## What the drawing shows
 
-- Cloudflare in front of CloudFront: proxy, free rate-limit rule and Turnstile.
+- Cloudflare in front of CloudFront: proxy, free rate-limit rule, Turnstile and
+  the origin-secret header that CloudFront validates before invoking Lambda.
 - CloudFront with three origins: the Astro site (`/*`), the FastAPI Lambda
   (`/api/*`) and the outputs bucket (`/files/*`, signed URLs).
 - The browser uploads **directly to S3** with the presigned POST. That edge

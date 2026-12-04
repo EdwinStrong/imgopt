@@ -8,6 +8,7 @@ from imgopt.adapters.inbound.http.observability import (
     RequestLogMiddleware,
     configure_logging,
 )
+from imgopt.adapters.inbound.http.origin_auth import OriginAuthMiddleware
 from imgopt.adapters.inbound.http.router import router
 from imgopt.bootstrap import build_container
 from imgopt.config import Settings
@@ -25,6 +26,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Image optimization jobs. The job id is the only credential; "
             "responses use RFC 9457 problem+json."
         ),
+        # CloudFront forwards the origin Host header, so Starlette's automatic
+        # slash redirect would leak the Lambda Function URL in Location.
+        redirect_slashes=False,
         openapi_url="/api/v1/openapi.json" if settings.openapi_docs else None,
         docs_url="/api/v1/docs" if settings.openapi_docs else None,
         redoc_url=None,
@@ -45,6 +49,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ],
             expose_headers=["x-request-id"],
             max_age=600,
+        )
+    if container.origin_secret:
+        app.add_middleware(
+            OriginAuthMiddleware,
+            secret=container.origin_secret,
+            settings=settings,
         )
     app.add_middleware(RequestLogMiddleware)
 

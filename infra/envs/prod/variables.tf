@@ -65,14 +65,17 @@ variable "turnstile_manage" {
 }
 
 variable "manage_zone_settings" {
-  description = "Keep false on a zone shared with other sites."
+  description = "Keep false: edwinpacheco.me is a shared zone and dev currently owns the zone-wide SSL/TLS settings."
   type        = bool
   default     = false
 }
 
+# Dev owns the single Free-plan rate-limit rule for the shared zone. The rule
+# is zone-wide, so it also covers the prod hostname; do not enable a second
+# owner here or Terraform states will fight over the same ruleset.
 variable "rate_limit_enabled" {
   type    = bool
-  default = true
+  default = false
 }
 
 variable "rate_limit_requests" {
@@ -82,12 +85,12 @@ variable "rate_limit_requests" {
 
 variable "rate_limit_period_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "rate_limit_mitigation_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "alert_email" {

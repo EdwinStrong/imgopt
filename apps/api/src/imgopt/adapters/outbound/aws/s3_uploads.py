@@ -39,7 +39,6 @@ class S3Uploads:
         expires_in: int,
         key: str | None = None,
     ) -> UploadTicket:
-        del size
         key = key or f"uploads/{job_id}/original"
         presigned = self._presign_client.generate_presigned_post(
             Bucket=self._bucket,
@@ -52,7 +51,7 @@ class S3Uploads:
                 {"Content-Type": content_type.value},
                 {"success_action_status": "204"},
                 ["eq", "$key", key],
-                ["content-length-range", 1, self._max_bytes],
+                ["content-length-range", size, size],
             ],
             ExpiresIn=expires_in,
         )

@@ -101,6 +101,9 @@ resource "aws_lambda_function" "api" {
       IMGOPT_CLOUDFRONT_KEY_PAIR_ID = var.key_pair_id
       IMGOPT_CLOUDFRONT_KEY_PARAM   = var.cloudfront_key_param
       IMGOPT_TURNSTILE_SECRET_PARAM = var.turnstile_secret_param
+      IMGOPT_TURNSTILE_HOSTNAME     = var.domain_name
+      IMGOPT_ORIGIN_SECRET_PARAM    = var.origin_secret_param
+      IMGOPT_OPENAPI_DOCS           = "false"
       IMGOPT_PUBLIC_BASE_URL        = "https://${var.domain_name}"
       IMGOPT_MAX_UPLOAD_BYTES       = tostring(var.max_upload_bytes)
       IMGOPT_MAX_PIXELS             = tostring(var.max_pixels)

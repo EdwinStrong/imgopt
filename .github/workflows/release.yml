@@ -1,8 +1,10 @@
 name: Release
 
+# Production only ships from a published GitHub Release (not from a raw tag
+# push). Prereleases are skipped; workflow_dispatch stays as a manual override.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -15,10 +17,21 @@ concurrency:
 
 jobs:
   release:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.release.prerelease == false &&
+       startsWith(github.event.release.tag_name, 'v'))
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure the release commit is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - uses: pnpm/action-setup@v4
         with:

@@ -30,18 +30,12 @@ aws-config = { version = "1.13", default-features = false, features = [
   "default-https-client",
   "rt-tokio",
 ] }
-aws-sdk-dynamodb = { version = "1.141", default-features = false, features = [
-  "default-https-client",
-  "rt-tokio",
-  "rustls",
-] }
+# The `rustls` default feature selects the legacy hyper 0.14 client, which
+# pulls rustls 0.21 / webpki 0.101 (RUSTSEC-2026-0098, -0099, -0104, -0382).
+# The modern `default-https-client` uses rustls 0.23 / webpki 0.103 instead.
+aws-sdk-dynamodb = { version = "1.141", default-features = false, features = ["default-https-client", "rt-tokio"] }
 # S3 does not use multi-region access points, so SigV4a is dead weight.
-aws-sdk-s3 = { version = "1.163", default-features = false, features = [
-  "default-https-client",
-  "http-1x",
-  "rt-tokio",
-  "rustls",
-] }
+aws-sdk-s3 = { version = "1.163", default-features = false, features = ["default-https-client", "http-1x", "rt-tokio"] }
 aws_lambda_events = { version = "1.2", features = ["s3", "sqs"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.6", features = ["derive"] }
@@ -75,7 +69,10 @@ uuid = { version = "1", features = ["serde", "v4"] }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
-panic = "abort"
+# Unwind so Rust-level decoder panics can be caught. rav1d's FFI callback
+# panic cannot cross the boundary; process() rejects AVIF input until the
+# decoder is patched upstream.
+panic = "unwind"
 
 # Image codecs are unusably slow when compiled without optimizations. Tests
 # exercise the real encoders, so build only these dependencies optimized.

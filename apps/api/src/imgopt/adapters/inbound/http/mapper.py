@@ -26,7 +26,7 @@ from imgopt.application.request_ocr_download.query import OcrDownloadTicket
 from imgopt.config import Settings
 from imgopt.domain.job import Job
 from imgopt.domain.ocr import OcrContentType, OcrJob
-from imgopt.domain.values import VARIANT_SPECS, ContentType
+from imgopt.domain.values import INPUT_CONTENT_TYPES, VARIANT_SPECS
 
 
 def _savings_pct(source_bytes: int, variant_bytes: int) -> float:
@@ -96,7 +96,7 @@ def to_config_response(settings: Settings) -> ConfigResponse:
             max_upload_bytes=settings.max_upload_bytes,
             max_pixels=settings.max_pixels,
             max_side=settings.max_side,
-            accepted_content_types=list(ContentType),
+            accepted_content_types=list(INPUT_CONTENT_TYPES),
         ),
         variants=[
             VariantOptionSchema(

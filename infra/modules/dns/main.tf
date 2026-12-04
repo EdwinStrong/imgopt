@@ -87,6 +87,55 @@ resource "aws_ssm_parameter" "turnstile_secret" {
   tags        = local.tags
 }
 
+resource "random_password" "origin_secret" {
+  length  = 64
+  special = false
+  upper   = true
+  lower   = true
+  numeric = true
+}
+
+resource "aws_ssm_parameter" "origin_secret" {
+  name        = "/${var.project_name}/${var.environment}/origin/secret"
+  description = "Shared Cloudflare-to-CloudFront origin secret for ${var.domain_name}"
+  type        = "SecureString"
+  value       = random_password.origin_secret.result
+  tags        = local.tags
+}
+
+# CloudFront accepts this header only from requests that passed through the
+# imgopt hostname. Direct CloudFront access has no secret and is rejected by
+# the origin_auth CloudFront Function and the API middleware.
+resource "cloudflare_ruleset" "origin_auth" {
+  zone_id     = var.cloudflare_zone_id
+  name        = "${var.project_name}-${var.environment} origin auth"
+  description = "Add the CloudFront origin secret to imgopt API requests"
+  kind        = "zone"
+  phase       = "http_request_late_transform"
+
+  rules = [
+    {
+      ref         = "origin_auth"
+      description = "Add the CloudFront origin secret"
+      enabled     = true
+      expression  = "(http.host eq \"${var.domain_name}\" and starts_with(http.request.uri.path, \"/api/\"))"
+      action      = "rewrite"
+
+      action_parameters = {
+        headers = {
+          "X-Imgopt-Origin-Auth" = {
+            operation = "set"
+            value     = random_password.origin_secret.result
+          }
+        }
+      }
+    }
+  ]
+}
+
+# The Free plan allows one rule, a 10 s counting window, a 10 s mitigation
+# timeout, and path-only expressions. The app-level counter covers the longer
+# window, so this rule only has to stop bursts at the edge.
 resource "cloudflare_ruleset" "upload_rate_limit" {
   count = var.rate_limit_enabled ? 1 : 0
 
@@ -99,9 +148,9 @@ resource "cloudflare_ruleset" "upload_rate_limit" {
   rules = [
     {
       action      = "block"
-      description = "POST /api/v1/uploads per IP"
+      description = "/api/v1/uploads per IP"
       enabled     = true
-      expression  = "(http.request.method eq \"POST\" and http.request.uri.path eq \"/api/v1/uploads\")"
+      expression  = "(http.request.uri.path eq \"/api/v1/uploads\")"
 
       action_parameters = {
         response = {
@@ -112,7 +161,7 @@ resource "cloudflare_ruleset" "upload_rate_limit" {
       }
 
       ratelimit = {
-        characteristics     = ["ip.src"]
+        characteristics     = ["ip.src", "cf.colo.id"]
         period              = var.rate_limit_period_seconds
         requests_per_period = var.rate_limit_requests
         mitigation_timeout  = var.rate_limit_mitigation_seconds

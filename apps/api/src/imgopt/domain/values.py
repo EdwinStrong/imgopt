@@ -42,6 +42,16 @@ class ContentType(StrEnum):
         }[self]
 
 
+# AVIF input is temporarily disabled: rav1d 1.1.0 can abort the worker on a
+# malformed bitstream and the panic crosses an FFI boundary, so catch_unwind
+# cannot contain it. AVIF remains an output variant.
+INPUT_CONTENT_TYPES: tuple[ContentType, ...] = (
+    ContentType.JPEG,
+    ContentType.PNG,
+    ContentType.WEBP,
+)
+
+
 class Tool(StrEnum):
     OPTIMIZE = "optimize"
 
@@ -123,7 +133,7 @@ def parse_content_type(raw: str) -> ContentType:
     try:
         return ContentType(raw.strip().lower())
     except ValueError as exc:
-        raise UnsupportedContentType("Only JPEG, PNG, WebP and AVIF images are accepted.") from exc
+        raise UnsupportedContentType("Only JPEG, PNG and WebP images are accepted.") from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,8 +154,10 @@ class ImageLimits:
             raise UploadTooLarge(
                 f"The file exceeds the {self.max_bytes // (1024 * 1024)} MB limit."
             )
-        if content_type not in set(ContentType):
-            raise UnsupportedContentType("Unsupported image type.")
+        if content_type not in INPUT_CONTENT_TYPES:
+            raise UnsupportedContentType(
+                "AVIF input is temporarily unavailable while the decoder crash is fixed."
+            )
         return normalized
 
     def validate_dimensions(self, *, width: int, height: int) -> None:

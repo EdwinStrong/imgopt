@@ -6,5 +6,5 @@ zone_name             = "edwinpacheco.me"
 cloudflare_account_id = "00000000000000000000000000000000"
 cloudflare_zone_id    = "00000000000000000000000000000000"
 alert_email           = "you@example.com"
-# Free plan has one rule per zone; prod owns it. The app counter still runs.
-rate_limit_enabled = false
+# Free plan has one rule per zone; dev runs it too so the environment mirrors prod.
+rate_limit_enabled = true

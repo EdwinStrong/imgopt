@@ -41,6 +41,10 @@ uv run python scripts/export_openapi.py
   `GET /api/v1/dev/files/{key}`. This profile exists for UI work; the image
   pipeline still runs in the Rust worker.
 - `IMGOPT_APP_PROFILE=aws` uses DynamoDB, S3, SSM and CloudFront signed URLs.
+  It requires `IMGOPT_ORIGIN_SECRET_PARAM`, `IMGOPT_TURNSTILE_HOSTNAME` when the
+  captcha is enabled, and a valid `CF-Connecting-IP` on uploads. The origin
+  secret middleware rejects `/api/*` requests that did not pass through
+  CloudFront.
 
 Secrets are read from SSM at runtime. They are never placed in environment
 variables, logs or the container image.
@@ -51,3 +55,8 @@ Base path `/api/v1`: `POST /uploads`, `GET /jobs/{id}`,
 `GET /jobs/{id}/download/{variant}`, `GET /config`, `GET /healthz`.
 Errors are RFC 9457 `application/problem+json`. The API does not use `403` or
 `404` for business errors so CloudFront's custom error page cannot mask them.
+
+OpenAPI and Swagger are disabled by default and in deployed environments. Set
+`IMGOPT_OPENAPI_DOCS=true` locally to expose `/api/v1/openapi.json` and
+`/api/v1/docs`; the committed contract in `packages/contracts/openapi.json` is
+still generated with docs enabled.

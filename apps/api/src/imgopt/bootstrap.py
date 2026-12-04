@@ -49,6 +49,7 @@ class Container:
     get_ocr_job: GetOcrJobHandler
     request_ocr_download: RequestOcrDownloadHandler
     local_storage: LocalObjectStorage | None = None
+    origin_secret: str | None = None
 
 
 def build_container(settings: Settings) -> Container:
@@ -80,6 +81,14 @@ def build_container(settings: Settings) -> Container:
     )
 
     local_storage: LocalObjectStorage | None = None
+    origin_secret: str | None = None
+
+    if (
+        settings.app_profile == "aws"
+        and settings.aws_endpoint_url is None
+        and not settings.origin_secret_param
+    ):
+        raise ValueError("IMGOPT_ORIGIN_SECRET_PARAM is required in the aws profile.")
 
     if settings.app_profile == "local":
         jobs = InMemoryJobRepository()
@@ -101,6 +110,10 @@ def build_container(settings: Settings) -> Container:
             region=settings.aws_region,
             endpoint_url=settings.aws_endpoint_url,
         )
+        if settings.origin_secret_param:
+            origin_secret = secrets.get(settings.origin_secret_param)
+            if not origin_secret:
+                raise ValueError("The origin secret parameter must not be empty.")
         jobs = DynamoJobRepository(
             table_name=settings.jobs_table,
             region=settings.aws_region,
@@ -124,13 +137,19 @@ def build_container(settings: Settings) -> Container:
             key_pair_id=settings.cloudfront_key_pair_id,
             private_key_provider=lambda: secrets.get(settings.cloudfront_key_param),
         )
-        captcha = (
-            FakeCaptchaVerifier()
-            if settings.captcha_mode == "fake"
-            else TurnstileVerifier(
+        if settings.captcha_mode == "fake":
+            captcha = FakeCaptchaVerifier()
+        else:
+            if not settings.turnstile_hostname or not settings.turnstile_action:
+                raise ValueError(
+                    "IMGOPT_TURNSTILE_HOSTNAME and IMGOPT_TURNSTILE_ACTION are "
+                    "required when captcha is enabled."
+                )
+            captcha = TurnstileVerifier(
                 secret_provider=lambda: secrets.get(settings.turnstile_secret_param),
+                expected_hostname=settings.turnstile_hostname,
+                expected_action=settings.turnstile_action,
             )
-        )
         rate_limiter = DynamoRateLimiter(
             table_name=settings.jobs_table,
             region=settings.aws_region,
@@ -185,4 +204,5 @@ def build_container(settings: Settings) -> Container:
         get_ocr_job=get_ocr_job,
         request_ocr_download=request_ocr_download,
         local_storage=local_storage,
+        origin_secret=origin_secret,
     )

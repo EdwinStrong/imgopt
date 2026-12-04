@@ -64,15 +64,15 @@ variable "turnstile_manage" {
 }
 
 variable "manage_zone_settings" {
-  description = "Keep false on a zone shared with other sites."
+  description = "Set the zone-wide SSL/TLS settings with Terraform. Enabled for dev after verifying every hostname in the shared zone uses a CloudFront origin with a valid ACM certificate."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "rate_limit_enabled" {
-  description = "Dev leaves the zone's single Free-plan rate-limit rule for prod; the app counter still runs."
+  description = "Enable the zone's Cloudflare upload rate-limit rule so dev mirrors prod. The Free plan allows one rule per zone."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "rate_limit_requests" {
@@ -82,12 +82,12 @@ variable "rate_limit_requests" {
 
 variable "rate_limit_period_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "rate_limit_mitigation_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "alert_email" {
