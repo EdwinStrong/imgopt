@@ -545,8 +545,8 @@ The reviewed dev plan is **12 to add, 5 to change, 0 to destroy**:
 
 - New: `imgopt-ocr-jobs-dev` table, `imgopt-ocr-jobs-dev` queue and DLQ,
   `imgopt-ocr-worker-dev` Lambda (3,008 MB, 900 s, `OCR_WORKERS=2` in dev;
-  the account-level Lambda cap blocks the 8,846 MB / 5-worker production tier),
-  `OCR_THREADS=1`, small/300 DPI/opt 3, reserved concurrency 5), role, event
+  the account-level Lambda caps block the 8,846 MB / 5-worker reserved tier),
+  `OCR_THREADS=1`, small/300 DPI/opt 3, no reserved concurrency), role, event
   source mapping, log group and three alarms.
 - Changed in place: API IAM/env, the `ocr/uploads/` lifecycle rule, the S3
   notification, and the API/worker code hashes from the local artifacts.
