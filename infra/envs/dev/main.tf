@@ -120,11 +120,12 @@ module "ocr" {
   outputs_bucket_arn       = module.jobs.outputs_bucket_arn
   queue_arn                = module.jobs.ocr_queue_arn
   permissions_boundary_arn = local.permissions_boundary_arn
-  # The dev account is capped at 3,008 MB per function; five workers need the
-  # 8,846 MB tier. Raise the AWS quota before matching production here.
+  # The dev account is capped at 3,008 MB and 10 concurrent executions; five
+  # workers need the 8,846 MB tier and reserving 5 would leave the unreserved
+  # pool below its minimum of 10. Raise the AWS quotas before matching prod.
   memory_size          = 3008
   workers              = 2
-  reserved_concurrency = 5
+  reserved_concurrency = -1
   tags                 = local.tags
 }
 
