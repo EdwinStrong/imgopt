@@ -551,6 +551,9 @@ The reviewed dev plan is **12 to add, 5 to change, 0 to destroy**:
   notification, and the API/worker code hashes from the local artifacts.
 - The queue visibility timeout is 5,400 s (6x the 900 s function timeout) and
   the DLQ keeps `maxReceiveCount = 3`.
+- The execution role is `imgopt-worker-ocr-dev`. Keeping the `worker` prefix
+  inside the deploy policy's `imgopt-worker-*` scope lets the role attach the
+  existing `imgopt-deploy-boundary` without widening the CI deploy permissions.
 
 The plan was generated with an empty `build/api.zip` placeholder, matching CI.
 Do not apply it as-is: rebuild `build/api.zip`, `build/worker.zip` and
