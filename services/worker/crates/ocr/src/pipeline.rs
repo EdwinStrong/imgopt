@@ -231,9 +231,11 @@ impl<P: PdfEngine, O: OcrBackend> OcrPipeline<P, O> {
             let phase_started = Instant::now();
             // PDFium is not safe to drive concurrently, so a dedicated thread
             // renders one page at a time while the workers recognize previous
-            // pages. The channel is the page queue.
-            let (render_tx, render_rx) =
-                std::sync::mpsc::channel::<Result<RenderedPage, OcrError>>();
+            // pages. The channel is the page queue, bounded to the worker count
+            // so the renderer cannot outrun recognition and pile up bitmaps.
+            let (render_tx, render_rx) = std::sync::mpsc::sync_channel::<
+                Result<RenderedPage, OcrError>,
+            >(self.ocr.len().max(1));
             let render_rx = Mutex::new(render_rx);
             let render_ms = AtomicU64::new(0);
             let failed = AtomicBool::new(false);

@@ -134,7 +134,7 @@ impl OcrJobStore for DynamoOcrJobStore {
         match result {
             Ok(_) => Ok(()),
             Err(error) if is_conditional_failure(&error) => {
-                warn!(%id, "ocr progress update skipped: job is no longer processing");
+                warn!(job_ref = %crate::job_ref(id), "ocr progress update skipped: job is no longer processing");
                 Ok(())
             }
             Err(error) => Err(retryable("dynamodb_progress_failed", error)),
@@ -169,7 +169,7 @@ impl OcrJobStore for DynamoOcrJobStore {
         match result {
             Ok(_) => Ok(()),
             Err(error) if is_conditional_failure(&error) => {
-                warn!(%id, "ocr succeed update skipped: job is no longer processing");
+                warn!(job_ref = %crate::job_ref(id), "ocr succeed update skipped: job is no longer processing");
                 Ok(())
             }
             Err(error) => Err(retryable("dynamodb_succeed_failed", error)),
@@ -207,7 +207,7 @@ impl OcrJobStore for DynamoOcrJobStore {
         match result {
             Ok(_) => Ok(()),
             Err(error) if is_conditional_failure(&error) => {
-                warn!(%id, "ocr fail update skipped: job is no longer processing");
+                warn!(job_ref = %crate::job_ref(id), "ocr fail update skipped: job is no longer processing");
                 Ok(())
             }
             Err(error) => Err(retryable("dynamodb_fail_failed", error)),
@@ -238,7 +238,7 @@ impl OcrJobStore for DynamoOcrJobStore {
         match result {
             Ok(_) => Ok(()),
             Err(error) if is_conditional_failure(&error) => {
-                warn!(%id, "ocr release update skipped: job is no longer processing");
+                warn!(job_ref = %crate::job_ref(id), "ocr release update skipped: job is no longer processing");
                 Ok(())
             }
             Err(error) => Err(retryable("dynamodb_release_failed", error)),

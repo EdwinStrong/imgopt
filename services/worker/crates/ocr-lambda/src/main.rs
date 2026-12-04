@@ -214,6 +214,11 @@ fn env_bool(name: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
+fn job_ref(id: uuid::Uuid) -> String {
+    // The job UUID is the download credential; logs keep only a correlation prefix.
+    id.to_string()[..8].to_string()
+}
+
 async fn handler(
     app: Arc<App>,
     event: LambdaEvent<SqsEvent>,
@@ -292,17 +297,17 @@ async fn process_job(
     receive_count: u32,
 ) -> Result<Outcome, WorkerError> {
     let Some(job) = app.jobs.load(job_id).await? else {
-        info!(job_id = %job_id, "ocr job not found; skipping");
+        info!(job_ref = %job_ref(job_id), "ocr job not found; skipping");
         return Ok(Outcome::Done);
     };
 
     if job.status.is_finished() {
-        info!(job_id = %job_id, status = %job.status, "ocr job already finished; skipping");
+        info!(job_ref = %job_ref(job_id), status = %job.status, "ocr job already finished; skipping");
         return Ok(Outcome::Done);
     }
 
     if app.jobs.claim(job_id, receive_count).await? == Claim::Skip {
-        info!(job_id = %job_id, "ocr job claim skipped; duplicate delivery");
+        info!(job_ref = %job_ref(job_id), "ocr job claim skipped; duplicate delivery");
         return Ok(Outcome::Done);
     }
 
@@ -311,7 +316,7 @@ async fn process_job(
         Ok(()) => Ok(Outcome::Done),
         Err(error) if error.retryable => {
             if receive_count >= 3 {
-                error!(job_id = %job_id, code = %error.code, "ocr retries exhausted; failing job");
+                error!(job_ref = %job_ref(job_id), code = %error.code, "ocr retries exhausted; failing job");
                 app.jobs.fail(job_id, &error.code, &error.message).await?;
             } else {
                 app.jobs.release(job_id).await?;
@@ -319,7 +324,7 @@ async fn process_job(
             Ok(Outcome::Retry)
         }
         Err(error) => {
-            error!(job_id = %job_id, code = %error.code, "permanent OCR failure");
+            error!(job_ref = %job_ref(job_id), code = %error.code, "permanent OCR failure");
             app.jobs.fail(job_id, &error.code, &error.message).await?;
             Ok(Outcome::Done)
         }
@@ -334,7 +339,7 @@ async fn run_pipeline(
     app.jobs
         .progress(job_id, OcrJobStage::Downloading, 5)
         .await?;
-    info!(job_id = %job_id, key = %source.key, "ocr stage start");
+    info!(job_ref = %job_ref(job_id), "ocr stage start");
     let bytes = app.uploads.get(&source.key).await?;
     app.limits
         .validate_bytes(bytes.len())
@@ -430,7 +435,7 @@ async fn run_pipeline(
     };
     app.jobs.succeed(job_id, &output).await?;
     info!(
-        job_id = %job_id,
+        job_ref = %job_ref(job_id),
         pages = output.pages,
         text_pages = output.text_pages,
         ocr_pages = output.ocr_pages,
