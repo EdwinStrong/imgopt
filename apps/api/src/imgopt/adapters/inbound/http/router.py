@@ -169,7 +169,7 @@ def create_ocr_upload(
             content_type=payload.content_type,
             size=payload.bytes,
             turnstile_token=turnstile_response or "",
-            remote_ip=client_ip(request),
+            remote_ip=client_ip(request, container.settings),
         )
     )
     return to_create_ocr_upload_response(result)
