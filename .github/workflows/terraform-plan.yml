@@ -1,30 +1,25 @@
 name: Terraform plan
 
+# Plans only the trusted main branch. The plan role can read Terraform state
+# (which contains the origin secret) and SSM, so it must never run code from a
+# pull request head.
+
 on:
   workflow_dispatch:
-    inputs:
-      pr:
-        description: "Pull request number to plan (dispatch from main)."
-        required: true
-        type: number
 
 permissions:
   id-token: write
   contents: read
-  pull-requests: write
 
 jobs:
   plan:
-    # The plan role trusts refs/heads/main only. The workflow file is taken
-    # from main; the pull request head is checked out as data after a
-    # maintainer reviews it and dispatches this run.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the pull request head
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: refs/pull/${{ inputs.pr }}/head
+          ref: main
+          persist-credentials: false
 
       - uses: aws-actions/configure-aws-credentials@v5
         with:
@@ -54,17 +49,14 @@ jobs:
             -backend-config="region=us-east-1"
           terraform plan -no-color -input=false -out=tfplan
           terraform show -no-color tfplan > plan.txt
+          {
+            echo "### Terraform plan (dev, main)"
+            echo '```'
+            head -c 60000 plan.txt
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Comment plan on the pull request
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require("fs");
-            const plan = fs.readFileSync("infra/envs/dev/plan.txt", "utf8");
-            const body = `### Terraform plan (dev)\n\n<details><summary>Show plan</summary>\n\n\`\`\`\n${plan.slice(0, 60000)}\n\`\`\`\n</details>`;
-            await github.rest.issues.createComment({
-              issue_number: Number("${{ inputs.pr }}"),
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body,
-            });
+      - name: Print the plan
+        working-directory: infra/envs/dev
+        run: cat plan.txt
