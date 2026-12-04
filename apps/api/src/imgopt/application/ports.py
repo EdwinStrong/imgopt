@@ -4,7 +4,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
+from imgopt.domain.ocr import OcrContentType
 from imgopt.domain.values import ContentType, JobId
+
+UploadContentType = ContentType | OcrContentType
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,9 +29,10 @@ class ObjectStorage(Protocol):
         self,
         *,
         job_id: JobId,
-        content_type: ContentType,
+        content_type: UploadContentType,
         size: int,
         expires_in: int,
+        key: str | None = None,
     ) -> UploadTicket: ...
 
 

@@ -16,6 +16,7 @@ module "jobs" {
   project_name         = var.project_name
   environment          = var.environment
   uploads_cors_origins = ["https://${var.domain_name}", "http://localhost:4321"]
+  enable_ocr           = true
   tags                 = local.tags
 }
 
@@ -65,6 +66,8 @@ module "api" {
   python_runtime           = var.python_runtime
   jobs_table_name          = module.jobs.jobs_table_name
   jobs_table_arn           = module.jobs.jobs_table_arn
+  ocr_jobs_table_name      = module.jobs.ocr_jobs_table_name
+  ocr_jobs_table_arn       = module.jobs.ocr_jobs_table_arn
   uploads_bucket_name      = module.jobs.uploads_bucket_name
   uploads_bucket_arn       = module.jobs.uploads_bucket_arn
   outputs_bucket_name      = module.jobs.outputs_bucket_name
@@ -103,6 +106,24 @@ module "worker" {
   tags                     = local.tags
 }
 
+module "ocr" {
+  source = "../../modules/ocr"
+
+  project_name             = var.project_name
+  environment              = var.environment
+  artifact_path            = var.ocr_artifact_path
+  ocr_jobs_table_name      = module.jobs.ocr_jobs_table_name
+  ocr_jobs_table_arn       = module.jobs.ocr_jobs_table_arn
+  uploads_bucket_name      = module.jobs.uploads_bucket_name
+  uploads_bucket_arn       = module.jobs.uploads_bucket_arn
+  outputs_bucket_name      = module.jobs.outputs_bucket_name
+  outputs_bucket_arn       = module.jobs.outputs_bucket_arn
+  queue_arn                = module.jobs.ocr_queue_arn
+  permissions_boundary_arn = local.permissions_boundary_arn
+  reserved_concurrency     = 5
+  tags                     = local.tags
+}
+
 module "edge" {
   source = "../../modules/edge"
 
@@ -132,6 +153,8 @@ module "observability" {
   region               = var.aws_region
   api_function_name    = module.api.function_name
   worker_function_name = module.worker.function_name
+  ocr_function_name    = module.ocr.function_name
+  ocr_dlq_name         = module.jobs.ocr_dlq_name
   queue_name           = "${var.project_name}-jobs-${var.environment}"
   dlq_name             = "${var.project_name}-jobs-dlq-${var.environment}"
   distribution_id      = module.edge.distribution_id

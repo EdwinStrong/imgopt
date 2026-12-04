@@ -9,6 +9,7 @@ import pytest
 from imgopt.adapters.inbound.http.app import create_app
 from imgopt.config import Settings
 from imgopt.domain.job import JobStage, JobStatus
+from imgopt.domain.ocr import OcrArtifactId, OcrContentType, OcrJobStage, OcrJobStatus
 from imgopt.domain.values import ContentType, Tool, VariantId
 
 pytestmark = pytest.mark.contract
@@ -34,6 +35,10 @@ def test_enums_match_python() -> None:
     assert enums["variantId"] == [variant.value for variant in VariantId]
     assert enums["contentType"] == [content_type.value for content_type in ContentType]
     assert enums["tool"] == [tool.value for tool in Tool]
+    assert enums["ocrJobStatus"] == [status.value for status in OcrJobStatus]
+    assert enums["ocrJobStage"] == [stage.value for stage in OcrJobStage]
+    assert enums["ocrContentType"] == [content_type.value for content_type in OcrContentType]
+    assert enums["ocrArtifactId"] == [artifact.value for artifact in OcrArtifactId]
 
 
 def test_fixtures_match_schema() -> None:
@@ -63,6 +68,10 @@ def test_openapi_documents_the_same_origin_contract() -> None:
         "/api/v1/jobs/{job_id}",
         "/api/v1/jobs/{job_id}/download/{variant}",
         "/api/v1/config",
+        "/api/v1/ocr/uploads",
+        "/api/v1/ocr/jobs/{job_id}",
+        "/api/v1/ocr/jobs/{job_id}/download/{artifact}",
+        "/api/v1/ocr/config",
     }
     parameters = schema["paths"]["/api/v1/uploads"]["post"]["parameters"]
     names = {parameter["name"] for parameter in parameters}

@@ -37,6 +37,9 @@ const navLabel = lang === "es" ? "Principal" : "Primary";
     </a>
 
     <nav aria-label={navLabel} class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium">
+      <a class="text-ink-soft underline-offset-4 hover:text-ink hover:underline" href={`/${lang}/ocr`}>
+        {t.nav.ocr}
+      </a>
       <a class="text-ink-soft underline-offset-4 hover:text-ink hover:underline" href={`/${lang}/privacy`}>
         {t.nav.privacy}
       </a>

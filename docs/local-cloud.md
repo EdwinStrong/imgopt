@@ -62,9 +62,11 @@ Copy-Item .env.local.example .env.local
 .\scripts\local\up.ps1
 ```
 
-`up.ps1` builds the web, builds `build/worker.zip` in Docker, starts Floci, the
-API and the edge, then runs the provisioning one-shot. The first run takes
-longer because Floci and the Rust build download and compile dependencies.
+`up.ps1` builds the web, builds `build/worker.zip` and `build/ocr.zip` in
+Docker, starts Floci, the API and the edge, then runs the provisioning
+one-shot. The first run takes longer because Floci and the Rust builds download
+and compile dependencies. The OCR build also needs `.local/ocr-models`; the
+script downloads the pinned PP-OCRv6 set once if it is missing.
 
 Open <http://localhost:8080>. The root redirects to `/es/` or `/en/` based on
 `Accept-Language`.
@@ -97,8 +99,11 @@ docker compose logs -f edge api floci
 # Rebuild only the worker
 .\scripts\local\build-worker.ps1
 
-# Start without rebuilding the worker or web
-.\scripts\local\up.ps1 -SkipWorker -SkipWeb
+# Rebuild only the OCR Lambda
+.\scripts\local\build-ocr.ps1
+
+# Start without rebuilding the workers or web
+.\scripts\local\up.ps1 -SkipWorker -SkipOcr -SkipWeb
 ```
 
 On bash, the equivalents are `scripts/local/down.sh`, `build-worker.sh` and
@@ -160,9 +165,13 @@ The full taxonomy, marker meanings and CI stages are in
 
 End-to-end checks against the running stack:
 
-- Automated: `pnpm test:e2e` runs the browser upload and signed-URL journeys.
-  Rebuild `build/worker.zip` and re-run provisioning after any worker change;
-  the prerequisites are listed in [`testing.md`](testing.md).
+- Automated: `pnpm test:e2e` runs the browser upload and signed-URL journeys,
+  including the OCR page. Rebuild `build/worker.zip` / `build/ocr.zip` and
+  re-run provisioning after any worker change; the prerequisites are listed in
+  [`testing.md`](testing.md).
+- OCR without a browser:
+  `python scripts/local/ocr_e2e.py --file <pdf-or-image>` uploads through the
+  API, waits for the OCR Lambda and downloads both artifacts.
 - Manual:
 
 1. Upload a JPEG or PNG from the browser; the job moves from `pending_upload`

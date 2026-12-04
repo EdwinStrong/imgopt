@@ -15,7 +15,7 @@ concurrency:
 jobs:
   local-stack:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +43,9 @@ jobs:
         run: |
           docker build -f docker/local/worker-build/Dockerfile -t imgopt-worker-build .
           docker run --rm -v "$PWD/build:/out" imgopt-worker-build
+
+      - name: Build OCR Lambda package
+        run: ./scripts/local/build-ocr.sh
 
       - name: Start stack
         run: docker compose up -d --build

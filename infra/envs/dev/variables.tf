@@ -43,6 +43,11 @@ variable "worker_artifact_path" {
   default = "../../../build/worker.zip"
 }
 
+variable "ocr_artifact_path" {
+  type    = string
+  default = "../../../build/ocr.zip"
+}
+
 variable "lwa_layer_arn" {
   type    = string
   default = "arn:aws:lambda:us-east-1:753240598075:layer:LambdaAdapterLayerArm64:30"

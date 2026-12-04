@@ -22,6 +22,10 @@ output "worker_function_name" {
   value = module.worker.function_name
 }
 
+output "ocr_function_name" {
+  value = module.ocr.function_name
+}
+
 output "cloudfront_key_pair_id" {
   value = module.keys.public_key_id
 }

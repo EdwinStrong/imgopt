@@ -20,6 +20,7 @@ fi
 pnpm --filter @imgopt/web build
 
 "$root/scripts/local/build-worker.sh"
+"$root/scripts/local/build-ocr.sh"
 
 docker compose up -d --build floci api edge
 docker compose --profile tools run --rm --build provision

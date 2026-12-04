@@ -45,6 +45,7 @@ services:
       IMGOPT_TURNSTILE_SECRET_PARAM: /imgopt/local/turnstile/secret
       IMGOPT_CAPTCHA: fake
       IMGOPT_JOBS_TABLE: imgopt-jobs-local
+      IMGOPT_OCR_JOBS_TABLE: imgopt-ocr-jobs-local
       IMGOPT_UPLOADS_BUCKET: imgopt-uploads-local
       IMGOPT_OUTPUTS_BUCKET: imgopt-outputs-local
       IMGOPT_PUBLIC_BASE_URL: http://localhost:8080
@@ -117,6 +118,7 @@ services:
       AWS_DEFAULT_REGION: us-east-1
       AWS_EC2_METADATA_DISABLED: "true"
       WORKER_ZIP: /build/worker.zip
+      OCR_ZIP: /build/ocr.zip
       SITE_DIR: /site
       KEYS_DIR: /keys
       STATE_DIR: /state

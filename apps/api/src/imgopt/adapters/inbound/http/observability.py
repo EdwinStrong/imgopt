@@ -52,8 +52,10 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
 
 def _route_label(request: Request) -> str:
     route = request.scope.get("route")
-    path = getattr(route, "path", None) or request.url.path
-    return f"{request.method} {path}"
+    if route is None:
+        # Unmatched paths can contain a job UUID, which is the download credential.
+        return f"{request.method} <unmatched>"
+    return f"{request.method} {route.path}"
 
 
 def configure_logging(level: str) -> None:

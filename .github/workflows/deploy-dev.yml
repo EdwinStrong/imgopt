@@ -86,6 +86,29 @@ jobs:
           path: build/worker.zip
           key: ${{ steps.worker-key.outputs.key }}
 
+      - name: Compute OCR cache key
+        id: ocr-key
+        run: |
+          echo "key=ocr-$(git ls-tree HEAD services/worker docker/ocr scripts/local/build-ocr.sh scripts/ocr/fetch_models.py scripts/ocr/package_lambda.py | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore OCR artifact
+        id: ocr-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ocr.zip
+          key: ${{ steps.ocr-key.outputs.key }}
+
+      - name: Build OCR artifact
+        if: steps.ocr-cache.outputs.cache-hit != 'true'
+        run: bash scripts/local/build-ocr.sh
+
+      - name: Save OCR artifact
+        if: steps.ocr-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ocr.zip
+          key: ${{ steps.ocr-key.outputs.key }}
+
       - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_DEV }}
