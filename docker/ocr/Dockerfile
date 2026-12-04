@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Reproducible AL2023 build for the local OCR CLI. Building inside AL2023 keeps
 # the binary at GLIBC_2.34 instead of inheriting GLIBC_2.35 from Debian.
-FROM amazonlinux:2023 AS build
+FROM amazonlinux:2023 AS base
 
 ARG ORT_VERSION=1.28.0
 ARG ORT_WHEEL_URL=https://files.pythonhosted.org/packages/f3/17/4e5ecd8764f87573c495d834ce79e61ecca47f7a01d1e444a606e570edcb/onnxruntime-1.28.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
@@ -55,10 +55,33 @@ ENV ORT_LIB_LOCATION=/opt/onnxruntime/lib \
     PDFIUM_LIB_PATH=/opt/pdfium/lib \
     PDFIUM_INCLUDE_PATH=/opt/pdfium/include
 
+# Source-only stage: test and both release targets branch from here, so a test
+# run does not have to build the release CLI or the Lambda first.
+FROM base AS source
+
 WORKDIR /src
 COPY services/worker ./services/worker
-
 WORKDIR /src/services/worker
+
+# Test the OCR crates in the same AL2023/glibc environment as the Lambda.
+# This catches the Debian/AL2023 mismatch that a Linux dev image can hide.
+# The cache mount keeps the first run expensive and later runs fast.
+# Usage: docker build --target test -f docker/ocr/Dockerfile .
+FROM source AS test
+
+ENV LD_LIBRARY_PATH=/opt/onnxruntime/lib:/opt/pdfium/lib
+
+RUN --mount=type=cache,target=/opt/cargo/registry \
+    --mount=type=cache,target=/src/services/worker/target \
+    mkdir -p target/debug/examples target/debug/build/examples target/debug/build/deps \
+  && cargo test --locked \
+       -p imgopt-ocr-domain \
+       -p imgopt-ocr \
+       -p imgopt-ocr-cli \
+       -p imgopt-ocr-lambda
+
+FROM source AS cli
+
 RUN --mount=type=cache,target=/opt/cargo/registry \
     --mount=type=cache,target=/src/services/worker/target \
     mkdir -p target/release/examples target/release/build/examples target/release/build/deps \
@@ -72,7 +95,7 @@ RUN --mount=type=cache,target=/opt/cargo/registry \
 
 # The OCR Lambda shares the same pinned native libraries but ships a
 # `bootstrap` binary at the ZIP root instead of the CLI.
-FROM build AS lambda
+FROM source AS lambda
 
 RUN --mount=type=cache,target=/opt/cargo/registry \
     --mount=type=cache,target=/src/services/worker/target \
@@ -84,12 +107,12 @@ RUN --mount=type=cache,target=/opt/cargo/registry \
   && cp /opt/onnxruntime/lib/libonnxruntime_providers_shared.so /lambda/ \
   && cp /opt/pdfium/lib/libpdfium.so /lambda/
 
-FROM amazonlinux:2023
+FROM amazonlinux:2023 AS runtime
 
 RUN dnf install -y ca-certificates libgomp libstdc++ \
   && dnf clean all
 
-COPY --from=build /out/ /opt/ocr/
+COPY --from=cli /out/ /opt/ocr/
 
 ENV PATH=/opt/ocr:${PATH} \
     LD_LIBRARY_PATH=/opt/ocr \
