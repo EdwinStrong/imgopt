@@ -93,15 +93,18 @@ resource "aws_lambda_function" "ocr" {
 
   environment {
     variables = {
-      OCR_JOBS_TABLE = var.ocr_jobs_table_name
-      UPLOADS_BUCKET = var.uploads_bucket_name
-      OUTPUTS_BUCKET = var.outputs_bucket_name
-      OCR_WORKERS    = tostring(var.workers)
-      OCR_THREADS    = "1"
-      OCR_MODEL_SIZE = "small"
-      OCR_DPI        = "300"
-      OCR_OPT_LEVEL  = "3"
-      RUST_LOG       = "info"
+      OCR_JOBS_TABLE  = var.ocr_jobs_table_name
+      UPLOADS_BUCKET  = var.uploads_bucket_name
+      OUTPUTS_BUCKET  = var.outputs_bucket_name
+      OCR_MODELS_DIR  = "/var/task/models"
+      LD_LIBRARY_PATH = "/var/task"
+      PDFIUM_LIB_PATH = "/var/task"
+      OCR_WORKERS     = tostring(var.workers)
+      OCR_THREADS     = "1"
+      OCR_MODEL_SIZE  = "small"
+      OCR_DPI         = "300"
+      OCR_OPT_LEVEL   = "3"
+      RUST_LOG        = "info"
     }
   }
 

@@ -31,6 +31,9 @@ import stat
 import zipfile
 from pathlib import Path
 
+from fetch_models import MODELS as MODEL_MANIFEST
+from fetch_models import sha256
+
 MODELS = {
     "tiny": (
         "pp-ocrv6_tiny_det.onnx",
@@ -51,6 +54,8 @@ LIBS = (
     ("libpdfium.so", "libpdfium.so"),
 )
 
+MODEL_SHA256 = {model["file"]: model["sha256"] for model in MODEL_MANIFEST}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -66,7 +71,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
 
-    out = args.out or Path(f"build/ocr.zip")
+    out = args.out or Path("build/ocr.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
 
     entries: list[tuple[Path, str]] = [(args.binary, "bootstrap")]
@@ -80,6 +85,16 @@ def main() -> int:
     raw = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for source, name in entries:
+            if name.startswith("models/"):
+                expected = MODEL_SHA256.get(source.name)
+                if expected is None:
+                    raise SystemExit(f"no pinned checksum for model {source.name}")
+                actual = sha256(source)
+                if actual != expected:
+                    raise SystemExit(
+                        f"checksum mismatch for {source.name}: "
+                        f"expected {expected}, got {actual}"
+                    )
             raw += source.stat().st_size
             archive.write(source, name)
             if name == "bootstrap":

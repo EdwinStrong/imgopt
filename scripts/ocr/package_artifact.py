@@ -16,6 +16,9 @@ import stat
 import zipfile
 from pathlib import Path
 
+from fetch_models import MODELS as MODEL_MANIFEST
+from fetch_models import sha256
+
 MODELS = {
     "tiny": (
         "pp-ocrv6_tiny_det.onnx",
@@ -36,6 +39,8 @@ LIBS = (
 )
 
 ORT_SYMLINK = ("libonnxruntime.so.1", "libonnxruntime.so.1.28.0")
+
+MODEL_SHA256 = {model["file"]: model["sha256"] for model in MODEL_MANIFEST}
 
 
 def symlink_entry(archive: zipfile.ZipFile, name: str, target: str) -> None:
@@ -73,6 +78,14 @@ def main() -> int:
     raw = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for source, name in entries:
+            expected = MODEL_SHA256.get(name)
+            if expected is not None:
+                actual = sha256(source)
+                if actual != expected:
+                    raise SystemExit(
+                        f"checksum mismatch for {source.name}: "
+                        f"expected {expected}, got {actual}"
+                    )
             raw += source.stat().st_size
             archive.write(source, name)
             if name == "imgopt-ocr":
