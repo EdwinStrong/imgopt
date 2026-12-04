@@ -38,6 +38,11 @@ variable "queue_arn" {
   type = string
 }
 
+variable "permissions_boundary_arn" {
+  description = "Permissions boundary attached to the OCR execution role."
+  type        = string
+}
+
 variable "memory_size" {
   description = "Lambda memory in MB. 8,846 MB is the measured 5-vCPU tier."
   type        = number

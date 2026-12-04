@@ -1,6 +1,7 @@
 locals {
   function_name = "${var.project_name}-ocr-worker-${var.environment}"
-  role_name     = "${var.project_name}-ocr-worker-${var.environment}"
+  # Keep the role inside the deploy policy's ${project_name}-worker-* scope.
+  role_name = "${var.project_name}-worker-ocr-${var.environment}"
   tags = merge(var.tags, {
     Project     = var.project_name
     Environment = var.environment
@@ -26,9 +27,10 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "ocr" {
-  name               = local.role_name
-  assume_role_policy = data.aws_iam_policy_document.assume.json
-  tags               = local.tags
+  name                 = local.role_name
+  assume_role_policy   = data.aws_iam_policy_document.assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = local.tags
 }
 
 data "aws_iam_policy_document" "ocr" {

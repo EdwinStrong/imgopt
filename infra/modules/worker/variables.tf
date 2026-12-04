@@ -74,6 +74,11 @@ variable "max_side" {
   default = 12000
 }
 
+variable "permissions_boundary_arn" {
+  description = "Permissions boundary attached to the worker execution role."
+  type        = string
+}
+
 variable "reserved_concurrency" {
   description = "Reserved concurrent executions. -1 keeps the function in the unreserved pool, required while the account limit is 10."
   type        = number

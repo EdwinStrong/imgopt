@@ -1,9 +1,13 @@
+data "aws_caller_identity" "current" {}
+
 locals {
   tags = {
     Project     = var.project_name
     Environment = var.environment
     ManagedBy   = "terraform"
   }
+
+  permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-deploy-boundary"
 }
 
 module "jobs" {
@@ -53,29 +57,30 @@ module "dns" {
 module "api" {
   source = "../../modules/api"
 
-  project_name           = var.project_name
-  environment            = var.environment
-  region                 = var.aws_region
-  domain_name            = var.domain_name
-  artifact_path          = var.api_artifact_path
-  lwa_layer_arn          = var.lwa_layer_arn
-  python_runtime         = var.python_runtime
-  jobs_table_name        = module.jobs.jobs_table_name
-  jobs_table_arn         = module.jobs.jobs_table_arn
-  ocr_jobs_table_name    = module.jobs.ocr_jobs_table_name
-  ocr_jobs_table_arn     = module.jobs.ocr_jobs_table_arn
-  uploads_bucket_name    = module.jobs.uploads_bucket_name
-  uploads_bucket_arn     = module.jobs.uploads_bucket_arn
-  outputs_bucket_name    = module.jobs.outputs_bucket_name
-  key_pair_id            = module.keys.public_key_id
-  cloudfront_key_param   = "/imgopt/${var.environment}/cloudfront/private_key"
-  turnstile_secret_param = module.dns.turnstile_secret_parameter_name
-  origin_secret_param    = module.dns.origin_secret_parameter_name
-  max_upload_bytes       = var.max_upload_bytes
-  max_pixels             = var.max_pixels
-  max_side               = var.max_side
-  rate_limit_per_hour    = var.rate_limit_per_hour
-  tags                   = local.tags
+  project_name             = var.project_name
+  environment              = var.environment
+  region                   = var.aws_region
+  domain_name              = var.domain_name
+  artifact_path            = var.api_artifact_path
+  lwa_layer_arn            = var.lwa_layer_arn
+  python_runtime           = var.python_runtime
+  jobs_table_name          = module.jobs.jobs_table_name
+  jobs_table_arn           = module.jobs.jobs_table_arn
+  ocr_jobs_table_name      = module.jobs.ocr_jobs_table_name
+  ocr_jobs_table_arn       = module.jobs.ocr_jobs_table_arn
+  uploads_bucket_name      = module.jobs.uploads_bucket_name
+  uploads_bucket_arn       = module.jobs.uploads_bucket_arn
+  outputs_bucket_name      = module.jobs.outputs_bucket_name
+  key_pair_id              = module.keys.public_key_id
+  cloudfront_key_param     = "/imgopt/${var.environment}/cloudfront/private_key"
+  turnstile_secret_param   = module.dns.turnstile_secret_parameter_name
+  origin_secret_param      = module.dns.origin_secret_parameter_name
+  max_upload_bytes         = var.max_upload_bytes
+  max_pixels               = var.max_pixels
+  max_side                 = var.max_side
+  rate_limit_per_hour      = var.rate_limit_per_hour
+  permissions_boundary_arn = local.permissions_boundary_arn
+  tags                     = local.tags
 
   depends_on = [module.dns]
 }
@@ -83,38 +88,40 @@ module "api" {
 module "worker" {
   source = "../../modules/worker"
 
-  project_name        = var.project_name
-  environment         = var.environment
-  region              = var.aws_region
-  artifact_path       = var.worker_artifact_path
-  jobs_table_name     = module.jobs.jobs_table_name
-  jobs_table_arn      = module.jobs.jobs_table_arn
-  uploads_bucket_name = module.jobs.uploads_bucket_name
-  uploads_bucket_arn  = module.jobs.uploads_bucket_arn
-  outputs_bucket_name = module.jobs.outputs_bucket_name
-  outputs_bucket_arn  = module.jobs.outputs_bucket_arn
-  queue_arn           = module.jobs.queue_arn
-  max_upload_bytes    = var.max_upload_bytes
-  max_pixels          = var.max_pixels
-  max_side            = var.max_side
-  tags                = local.tags
+  project_name             = var.project_name
+  environment              = var.environment
+  region                   = var.aws_region
+  artifact_path            = var.worker_artifact_path
+  jobs_table_name          = module.jobs.jobs_table_name
+  jobs_table_arn           = module.jobs.jobs_table_arn
+  uploads_bucket_name      = module.jobs.uploads_bucket_name
+  uploads_bucket_arn       = module.jobs.uploads_bucket_arn
+  outputs_bucket_name      = module.jobs.outputs_bucket_name
+  outputs_bucket_arn       = module.jobs.outputs_bucket_arn
+  queue_arn                = module.jobs.queue_arn
+  max_upload_bytes         = var.max_upload_bytes
+  max_pixels               = var.max_pixels
+  max_side                 = var.max_side
+  permissions_boundary_arn = local.permissions_boundary_arn
+  tags                     = local.tags
 }
 
 module "ocr" {
   source = "../../modules/ocr"
 
-  project_name         = var.project_name
-  environment          = var.environment
-  artifact_path        = var.ocr_artifact_path
-  ocr_jobs_table_name  = module.jobs.ocr_jobs_table_name
-  ocr_jobs_table_arn   = module.jobs.ocr_jobs_table_arn
-  uploads_bucket_name  = module.jobs.uploads_bucket_name
-  uploads_bucket_arn   = module.jobs.uploads_bucket_arn
-  outputs_bucket_name  = module.jobs.outputs_bucket_name
-  outputs_bucket_arn   = module.jobs.outputs_bucket_arn
-  queue_arn            = module.jobs.ocr_queue_arn
-  reserved_concurrency = 5
-  tags                 = local.tags
+  project_name             = var.project_name
+  environment              = var.environment
+  artifact_path            = var.ocr_artifact_path
+  ocr_jobs_table_name      = module.jobs.ocr_jobs_table_name
+  ocr_jobs_table_arn       = module.jobs.ocr_jobs_table_arn
+  uploads_bucket_name      = module.jobs.uploads_bucket_name
+  uploads_bucket_arn       = module.jobs.uploads_bucket_arn
+  outputs_bucket_name      = module.jobs.outputs_bucket_name
+  outputs_bucket_arn       = module.jobs.outputs_bucket_arn
+  queue_arn                = module.jobs.ocr_queue_arn
+  permissions_boundary_arn = local.permissions_boundary_arn
+  reserved_concurrency     = 5
+  tags                     = local.tags
 }
 
 module "edge" {

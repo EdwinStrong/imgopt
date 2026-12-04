@@ -28,9 +28,10 @@ data "aws_iam_policy_document" "assume" {
 }
 
 resource "aws_iam_role" "api" {
-  name               = local.role_name
-  assume_role_policy = data.aws_iam_policy_document.assume.json
-  tags               = local.tags
+  name                 = local.role_name
+  assume_role_policy   = data.aws_iam_policy_document.assume.json
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = local.tags
 }
 
 data "aws_iam_policy_document" "api" {

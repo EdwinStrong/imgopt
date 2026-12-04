@@ -18,6 +18,11 @@ output "plan_role" {
   value       = aws_iam_role.plan.arn
 }
 
+output "deploy_boundary_arn" {
+  description = "Permissions boundary attached to the API and worker execution roles."
+  value       = aws_iam_policy.deploy_boundary.arn
+}
+
 output "oidc_provider_arn" {
   description = "GitHub OIDC provider ARN."
   value       = local.oidc_arn
