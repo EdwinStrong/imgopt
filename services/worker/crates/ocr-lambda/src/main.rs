@@ -23,14 +23,22 @@ use imgopt_ocr_domain::{OcrDocument, OcrError, OcrLimits};
 use lambda_runtime::{LambdaEvent, run, service_fn};
 use serde::Serialize;
 use store::{DynamoOcrJobStore, OcrJobStore, worker_error};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
+
+/// Progress callback shared with the pipeline. It runs on OCR worker threads.
+type ProgressFn<'a> = &'a (dyn Fn(u32, u32) + Send + Sync);
 
 /// The pipeline is behind a trait so handler tests do not need PDFium or the
 /// OCR models. `LiveRunner` is the production implementation.
 #[async_trait]
 trait OcrRunner: Send + Sync {
-    async fn run(&self, filename: &str, bytes: &[u8]) -> Result<OcrResult, OcrError>;
+    async fn run(
+        &self,
+        filename: &str,
+        bytes: &[u8],
+        progress: ProgressFn<'_>,
+    ) -> Result<OcrResult, OcrError>;
 }
 
 struct LiveRunner {
@@ -39,8 +47,15 @@ struct LiveRunner {
 
 #[async_trait]
 impl OcrRunner for LiveRunner {
-    async fn run(&self, filename: &str, bytes: &[u8]) -> Result<OcrResult, OcrError> {
-        self.pipeline.process(filename, bytes).await
+    async fn run(
+        &self,
+        filename: &str,
+        bytes: &[u8],
+        progress: ProgressFn<'_>,
+    ) -> Result<OcrResult, OcrError> {
+        self.pipeline
+            .process_with_progress(filename, bytes, progress)
+            .await
     }
 }
 
@@ -137,24 +152,66 @@ fn build_pipeline(limits: OcrLimits) -> Result<OcrPipeline<LiteparsePdf, OarOcr>
         .ok()
         .and_then(|value| OcrModelSize::parse(&value))
         .unwrap_or(OcrModelSize::Small);
-    let threads = env_usize("OCR_THREADS", 2);
+    let requested_workers = env_usize("OCR_WORKERS", 5);
+    let requested_threads = env::var("OCR_THREADS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok());
+    let (workers, threads) = worker_settings(requested_workers, requested_threads);
     let det_limit = env_usize("OCR_DET_LIMIT", 960) as u32;
     let dpi = env_usize("OCR_DPI", 300) as u32;
+    let optimization_level = env_usize("OCR_OPT_LEVEL", 3);
+    if optimization_level > 3 {
+        return Err(OcrError::Ocr {
+            message: "OCR_OPT_LEVEL must be between 0 and 3".to_string(),
+        });
+    }
+    let allow_spinning = env_bool("OCR_ALLOW_SPINNING", false);
 
-    let ocr = OarOcr::new(
-        ModelPaths::in_dir(&models_dir, size),
-        OcrRuntimeConfig { threads, det_limit },
-    )?;
-    let pipeline = OcrPipeline::new(LiteparsePdf::new(), ocr, limits).with_dpi(dpi)?;
+    let config = OcrRuntimeConfig {
+        threads,
+        det_limit,
+        optimization_level: optimization_level as u8,
+        allow_spinning: Some(allow_spinning),
+        ..OcrRuntimeConfig::default()
+    };
+    let models = ModelPaths::in_dir(&models_dir, size);
+    let mut engines = Vec::with_capacity(workers);
+    for _ in 0..workers {
+        engines.push(OarOcr::new(models.clone(), config)?);
+    }
+    let pipeline =
+        OcrPipeline::from_workers(LiteparsePdf::new(), engines, limits)?.with_dpi(dpi)?;
     info!(
         models = %models_dir.display(),
         size = size.as_str(),
+        workers,
         threads,
         det_limit,
         dpi,
+        optimization_level,
+        allow_spinning,
         "ocr pipeline configured"
     );
     Ok(pipeline)
+}
+
+/// Resolve the worker count and intra-op threads. Parallel workers default to
+/// one thread each; the one-worker rollback keeps the original two threads.
+fn worker_settings(workers: usize, threads: Option<usize>) -> (usize, usize) {
+    let workers = workers.clamp(1, 16);
+    let threads = threads.unwrap_or(if workers > 1 { 1 } else { 2 }).max(1);
+    (workers, threads)
+}
+
+fn env_bool(name: &str, default: bool) -> bool {
+    env::var(name)
+        .ok()
+        .and_then(|value| match value.to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" => Some(true),
+            "0" | "false" | "no" => Some(false),
+            _ => None,
+        })
+        .unwrap_or(default)
 }
 
 async fn handler(
@@ -292,11 +349,40 @@ async fn run_pipeline(
     app.jobs
         .progress(job_id, OcrJobStage::Recognizing, 40)
         .await?;
+
+    // Page progress is produced on blocking OCR threads; this task owns the
+    // DynamoDB writes and keeps the percentage monotonic.
+    let (progress_tx, mut progress_rx) = tokio::sync::mpsc::unbounded_channel::<(u32, u32)>();
+    let progress_jobs = app.jobs.clone();
+    let progress_task = tokio::spawn(async move {
+        let mut last = 40_u8;
+        while let Some((done, total)) = progress_rx.recv().await {
+            if total == 0 {
+                continue;
+            }
+            let ratio = u64::from(done.min(total)) * 45 / u64::from(total);
+            let value = (40 + ratio as u8).clamp(40, 85);
+            if value <= last {
+                continue;
+            }
+            last = value;
+            if let Err(error) = progress_jobs
+                .progress(job_id, OcrJobStage::Recognizing, value)
+                .await
+            {
+                warn!(%job_id, %error, "ocr page progress update failed");
+            }
+        }
+    });
     let result = app
         .runner
-        .run(&source.filename, &bytes)
-        .await
-        .map_err(worker_error)?;
+        .run(&source.filename, &bytes, &|done, total| {
+            let _ = progress_tx.send((done, total));
+        })
+        .await;
+    drop(progress_tx);
+    let _ = progress_task.await;
+    let result = result.map_err(worker_error)?;
 
     let json = serde_json::to_vec_pretty(&result.document).map_err(|error| {
         WorkerError::permanent(
@@ -420,6 +506,7 @@ mod tests {
         failed: Mutex<Option<(String, String)>>,
         output: Mutex<Option<OcrJobOutput>>,
         stages: Mutex<Vec<OcrJobStage>>,
+        progress_values: Mutex<Vec<(OcrJobStage, u8)>>,
     }
 
     impl FakeJobs {
@@ -441,6 +528,7 @@ mod tests {
                 failed: Mutex::new(None),
                 output: Mutex::new(None),
                 stages: Mutex::new(Vec::new()),
+                progress_values: Mutex::new(Vec::new()),
             }
         }
 
@@ -475,9 +563,13 @@ mod tests {
             &self,
             _id: Uuid,
             stage: OcrJobStage,
-            _progress: u8,
+            progress: u8,
         ) -> Result<(), WorkerError> {
             self.stages.lock().expect("stages").push(stage);
+            self.progress_values
+                .lock()
+                .expect("progress values")
+                .push((stage, progress));
             Ok(())
         }
 
@@ -550,7 +642,7 @@ mod tests {
     }
 
     enum FakeOutcome {
-        Ok(OcrResult),
+        Ok(Box<OcrResult>),
         Unsupported,
         Io,
     }
@@ -558,6 +650,7 @@ mod tests {
     struct FakeRunner {
         result: FakeOutcome,
         calls: Mutex<u32>,
+        progress_pages: u32,
     }
 
     impl FakeRunner {
@@ -573,7 +666,7 @@ mod tests {
                 )],
             );
             Self {
-                result: FakeOutcome::Ok(OcrResult {
+                result: FakeOutcome::Ok(Box::new(OcrResult {
                     document,
                     stats: OcrStats {
                         total_ms: 42,
@@ -582,16 +675,25 @@ mod tests {
                         ocr_ms: 30,
                         text_pages: 0,
                         ocr_pages: 1,
+                        ..Default::default()
                     },
-                }),
+                })),
                 calls: Mutex::new(0),
+                progress_pages: 0,
             }
+        }
+
+        fn ok_with_pages(progress_pages: u32) -> Self {
+            let mut runner = Self::ok();
+            runner.progress_pages = progress_pages;
+            runner
         }
 
         fn unsupported() -> Self {
             Self {
                 result: FakeOutcome::Unsupported,
                 calls: Mutex::new(0),
+                progress_pages: 0,
             }
         }
 
@@ -599,16 +701,25 @@ mod tests {
             Self {
                 result: FakeOutcome::Io,
                 calls: Mutex::new(0),
+                progress_pages: 0,
             }
         }
     }
 
     #[async_trait]
     impl OcrRunner for FakeRunner {
-        async fn run(&self, _filename: &str, _bytes: &[u8]) -> Result<OcrResult, OcrError> {
+        async fn run(
+            &self,
+            _filename: &str,
+            _bytes: &[u8],
+            progress: &(dyn Fn(u32, u32) + Send + Sync),
+        ) -> Result<OcrResult, OcrError> {
             *self.calls.lock().expect("calls") += 1;
+            for done in 1..=self.progress_pages {
+                progress(done, self.progress_pages);
+            }
             match &self.result {
-                FakeOutcome::Ok(result) => Ok(result.clone()),
+                FakeOutcome::Ok(result) => Ok(result.as_ref().clone()),
                 FakeOutcome::Unsupported => Err(OcrError::UnsupportedType),
                 FakeOutcome::Io => Err(OcrError::io("disk")),
             }
@@ -693,6 +804,49 @@ mod tests {
         assert_eq!(output.json_bytes, json.len() as u64);
         assert!(output.confidence.expect("confidence") > 0.9);
         assert!(jobs.failed.lock().expect("failed").is_none());
+    }
+
+    #[tokio::test]
+    async fn page_progress_is_published_while_recognizing() {
+        let id = Uuid::new_v4();
+        let key = format!("ocr/uploads/{id}/original");
+        let jobs = Arc::new(FakeJobs::pending(id));
+        let objects = Arc::new(FakeObjects::with(&key, b"%PDF-1.7".to_vec()));
+        let runner = Arc::new(FakeRunner::ok_with_pages(4));
+
+        let outcome = process_record(
+            &app(jobs.clone(), objects, runner),
+            Some(&event_body(&key)),
+            1,
+        )
+        .await
+        .expect("record");
+
+        assert_eq!(outcome, Outcome::Done);
+        let updates = jobs.progress_values.lock().expect("progress").clone();
+        let recognizing: Vec<u8> = updates
+            .iter()
+            .filter(|(stage, _)| *stage == OcrJobStage::Recognizing)
+            .map(|(_, progress)| *progress)
+            .collect();
+        assert!(recognizing.contains(&40), "stage start is reported");
+        assert!(
+            recognizing
+                .iter()
+                .any(|progress| (41..=84).contains(progress)),
+            "page progress advances between 40 and 85: {recognizing:?}"
+        );
+        assert_eq!(recognizing.last(), Some(&85));
+    }
+
+    #[test]
+    fn worker_settings_use_one_thread_per_parallel_worker() {
+        assert_eq!(worker_settings(5, None), (5, 1));
+        assert_eq!(worker_settings(4, None), (4, 1));
+        assert_eq!(worker_settings(1, None), (1, 2));
+        assert_eq!(worker_settings(5, Some(2)), (5, 2));
+        assert_eq!(worker_settings(0, Some(0)), (1, 1));
+        assert_eq!(worker_settings(99, None), (16, 1));
     }
 
     #[tokio::test]

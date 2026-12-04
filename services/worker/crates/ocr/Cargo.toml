@@ -11,7 +11,9 @@ image.workspace = true
 kamadak-exif.workspace = true
 liteparse.workspace = true
 oar-ocr.workspace = true
+serde.workspace = true
 tempfile.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 imgopt-ocr-domain = { path = "../ocr-domain" }

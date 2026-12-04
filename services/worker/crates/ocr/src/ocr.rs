@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 use image::RgbImage;
 use imgopt_ocr_domain::OcrError;
+use oar_ocr::core::config::OrtGraphOptimizationLevel;
 use oar_ocr::core::config::OrtSessionConfig;
 use oar_ocr::domain::tasks::TextDetectionConfig;
 use oar_ocr::prelude::*;
@@ -96,6 +97,15 @@ pub struct OcrRuntimeConfig {
     pub threads: usize,
     /// Detector input long-side limit in pixels.
     pub det_limit: u32,
+    /// Recognition crops batched per inference. `None` keeps the `oar-ocr`
+    /// default for the selected model.
+    pub region_batch: Option<usize>,
+    /// Pages batched per inference. `None` keeps the `oar-ocr` default.
+    pub image_batch: Option<usize>,
+    /// ONNX Runtime graph optimization level, `0..=3`.
+    pub optimization_level: u8,
+    /// ONNX Runtime spin-wait policy. `None` leaves the ORT default.
+    pub allow_spinning: Option<bool>,
 }
 
 impl Default for OcrRuntimeConfig {
@@ -103,12 +113,30 @@ impl Default for OcrRuntimeConfig {
         Self {
             threads: 2,
             det_limit: 960,
+            region_batch: None,
+            image_batch: None,
+            optimization_level: 1,
+            allow_spinning: None,
+        }
+    }
+}
+
+impl OcrRuntimeConfig {
+    fn graph_optimization(&self) -> OrtGraphOptimizationLevel {
+        match self.optimization_level {
+            0 => OrtGraphOptimizationLevel::DisableAll,
+            1 => OrtGraphOptimizationLevel::Level1,
+            2 => OrtGraphOptimizationLevel::Level2,
+            _ => OrtGraphOptimizationLevel::Level3,
         }
     }
 }
 
 /// Port for local recognition. Tests use a fake; production uses [`OarOcr`].
-pub trait OcrBackend {
+///
+/// The pipeline shares one backend per worker across scoped OS threads, so
+/// implementations must be safe to call from any thread.
+pub trait OcrBackend: Send + Sync {
     fn recognize(&self, image: RgbImage) -> Result<OcrText, OcrError>;
 }
 
@@ -131,6 +159,21 @@ impl OarOcr {
                 message: "OCR detector limit must be at least 1".to_string(),
             });
         }
+        if config.optimization_level > 3 {
+            return Err(OcrError::Ocr {
+                message: "OCR optimization level must be between 0 and 3".to_string(),
+            });
+        }
+        for (name, value) in [
+            ("region batch", config.region_batch),
+            ("image batch", config.image_batch),
+        ] {
+            if value == Some(0) {
+                return Err(OcrError::Ocr {
+                    message: format!("OCR {name} size must be at least 1"),
+                });
+            }
+        }
         Ok(Self {
             models,
             config,
@@ -151,7 +194,16 @@ impl OarOcr {
         })?;
         if guard.is_none() {
             self.models.validate()?;
-            let builder = OAROCRBuilder::new(
+            let mut session = OrtSessionConfig::new()
+                .with_intra_threads(self.config.threads)
+                .with_optimization_level(self.config.graph_optimization());
+            if let Some(allow_spinning) = self.config.allow_spinning {
+                let value = if allow_spinning { "1" } else { "0" };
+                session = session
+                    .add_config_entry("session.intra_op.allow_spinning", value)
+                    .add_config_entry("session.inter_op.allow_spinning", value);
+            }
+            let mut builder = OAROCRBuilder::new(
                 self.models.det.as_path(),
                 self.models.rec.as_path(),
                 self.models.dict.as_path(),
@@ -160,7 +212,13 @@ impl OarOcr {
                 limit_side_len: Some(self.config.det_limit),
                 ..Default::default()
             })
-            .ort_session(OrtSessionConfig::new().with_intra_threads(self.config.threads));
+            .ort_session(session);
+            if let Some(size) = self.config.region_batch {
+                builder = builder.region_batch_size(size);
+            }
+            if let Some(size) = self.config.image_batch {
+                builder = builder.image_batch_size(size);
+            }
             let engine = builder.build().map_err(OcrError::ocr)?;
             *guard = Some(engine);
         }
@@ -273,21 +331,53 @@ mod tests {
                 models.clone(),
                 OcrRuntimeConfig {
                     threads: 0,
-                    det_limit: 960
+                    det_limit: 960,
+                    ..OcrRuntimeConfig::default()
                 }
             )
             .is_err()
         );
         assert!(
             OarOcr::new(
-                models,
+                models.clone(),
                 OcrRuntimeConfig {
                     threads: 1,
-                    det_limit: 0
+                    det_limit: 0,
+                    ..OcrRuntimeConfig::default()
                 }
             )
             .is_err()
         );
+        for config in [
+            OcrRuntimeConfig {
+                region_batch: Some(0),
+                ..OcrRuntimeConfig::default()
+            },
+            OcrRuntimeConfig {
+                image_batch: Some(0),
+                ..OcrRuntimeConfig::default()
+            },
+            OcrRuntimeConfig {
+                optimization_level: 4,
+                ..OcrRuntimeConfig::default()
+            },
+        ] {
+            assert!(
+                OarOcr::new(models.clone(), config).is_err(),
+                "invalid tuning config must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn default_runtime_config_is_the_pinned_baseline() {
+        let config = OcrRuntimeConfig::default();
+        assert_eq!(config.threads, 2);
+        assert_eq!(config.det_limit, 960);
+        assert_eq!(config.region_batch, None);
+        assert_eq!(config.image_batch, None);
+        assert_eq!(config.optimization_level, 1);
+        assert_eq!(config.allow_spinning, None);
     }
 
     #[test]

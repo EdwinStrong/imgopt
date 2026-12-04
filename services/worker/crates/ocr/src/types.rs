@@ -1,6 +1,7 @@
 //! Shared types for the PDF and OCR ports.
 
 use imgopt_ocr_domain::OcrDocument;
+use serde::Serialize;
 
 /// Cheap per-page routing verdict from the PDF text layer.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,14 +53,26 @@ pub struct OcrText {
 }
 
 /// Stage timings for one pipeline run.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct OcrStats {
     pub total_ms: u64,
+    pub inspect_ms: u64,
     pub text_layer_ms: u64,
     pub render_ms: u64,
+    pub decode_ms: u64,
+    /// Sum of recognition time across workers. With more than one worker this
+    /// can exceed wall time.
     pub ocr_ms: u64,
+    /// Wall time of the pipelined render + recognition phase.
+    pub ocr_wall_ms: u64,
     pub text_pages: u32,
     pub ocr_pages: u32,
+    /// Pages included in the output document.
+    pub page_count: u32,
+    /// OCR workers used by this run.
+    pub workers: u32,
+    /// Process peak resident memory, when the platform exposes it (Linux).
+    pub peak_rss_kb: u64,
 }
 
 /// Result of one pipeline run: the product document plus local measurements.
