@@ -424,6 +424,12 @@ data "aws_iam_policy_document" "plan_read" {
   }
 
   statement {
+    sid       = "ProjectLambdaEventSources"
+    actions   = ["lambda:GetEventSourceMapping"]
+    resources = ["arn:aws:lambda:${var.aws_region}:${local.account_id}:event-source-mapping:*"]
+  }
+
+  statement {
     sid     = "ProjectIamMetadata"
     actions = ["iam:Get*", "iam:List*"]
     resources = [
