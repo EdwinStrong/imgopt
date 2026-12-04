@@ -1,8 +1,12 @@
 # Local OCR pipeline
 
 Status: **core, CLI, OCR Lambda, API, browser UI and the full Floci flow
-verified locally; production Terraform and licensing review pending.**
-Date: 2026-12-02
+re-verified locally with five workers; architecture A passes the local
+performance gate at 8,846 MB / 5 vCPU (67.7 s p50, 68.2 s p95, identical text,
+45.1% RSS). The 7,077 MB tier is 4 vCPU and misses the gate (82.4 s). Dev
+Terraform is written and planned (12 add, 5 change, 0 destroy); artifact
+rebuild, production rollout, licensing review and the AWS gate pending.**
+Date: 2026-12-04
 
 ## Scope
 
@@ -123,9 +127,30 @@ imgopt-ocr \
   --markdown result.md \
   --models .local/ocr-models \
   --size small \
-  --threads 2 \
+  --threads 1 \
+  --workers 5 \
   --dpi 300
 ```
+
+Benchmark and tuning flags:
+
+| Flag | Purpose |
+|---|---|
+| `--workers 1..16` | Page workers, each with its own OCR engine. Default 1 locally; the Lambda defaults to 5. |
+| `--threads N` | ONNX Runtime intra-op threads **per worker**. Use 1 thread per worker for architecture A. |
+| `--opt-level 0..3` | ONNX Runtime graph optimization. Default 1; 3 is 20-25% faster with identical text on the phase-1 corpus. |
+| `--allow-spinning true\|false` | ONNX Runtime spin-wait policy. Omitting it keeps the ORT default. |
+| `--region-batch N` | Recognition crops per inference. Default is the `oar-ocr` value (4 for small); larger values were slower and used more memory. |
+| `--image-batch N` | Pages per inference. The current backend recognizes one page at a time. |
+| `--pages 1-5,9` | Benchmark/preview only. Selects 1-based pages; `source.pages` still records the full PDF. |
+| `--stats-out path.json` | Writes stage timings, page count, workers and peak RSS. |
+
+`--stats-out` records `inspect_ms`, `text_layer_ms`, `render_ms`, `decode_ms`,
+`ocr_ms`, `ocr_wall_ms`, `total_ms`, `page_count`, `workers` and `peak_rss_kb`
+(Linux). In a parallel run `decode_ms`, `ocr_ms` and `render_ms` are summed
+worker work and can exceed `total_ms`; `ocr_wall_ms` is the wall time of the
+pipelined render + recognition phase. The product document JSON is unchanged
+by benchmark runs; use `--pages` only for the benchmark harness.
 
 The models directory defaults to `$OAR_HOME`, then `./models`. Model files are
 never downloaded at runtime; a missing artifact fails with the path in the
@@ -166,6 +191,24 @@ docker run --rm \
   "mkdir -p target/debug/examples target/debug/build/examples target/debug/build/deps; \
    cargo test -p imgopt-ocr-domain -p imgopt-ocr"
 ```
+
+The `imgopt-ocr-build` dev image is the fast local loop. To test the same four
+OCR crates in the AL2023/glibc environment used by the Lambda, use the `test`
+stage. It is the release-equivalent check for the GLIBC class of failures:
+
+```bash
+docker build --target test -f docker/ocr/Dockerfile .
+```
+
+The Dockerfile splits `base` / `source` / `test` / `cli` / `lambda` / `runtime`.
+The test stage branches from `source` before `cli` and `lambda`, so it does not
+build either release binary first. The first AL2023 test build compiles debug
+dependencies (~5.5 minutes on the reference laptop); the
+`/src/services/worker/target` cache mount makes later runs incremental and the
+test execution itself takes seconds (4.2 s for the cached run). `cli`, `lambda`
+and `runtime` remain separate targets, so building one does not build the
+other. The `lambda` and `runtime` targets were rebuilt after the split and both
+succeed.
 
 Integration tests with the local corpus:
 
@@ -274,10 +317,13 @@ the Lambda artifact.
 | Layer | Tests |
 |---|---|
 | Unit (`imgopt-ocr-domain`) | magic bytes, limits, Markdown, non-finite confidence, JSON field contract |
-| Unit (`imgopt-ocr`) | model names, runtime config, confidence weighting, EXIF orientation |
-| Component (`ocr/tests/pipeline.rs`) | text-only skips OCR, scanned uses OCR in order, mixed order, 21-page rejection, 25 MiB rejection, unsupported type, PNG dimensions, OCR failure page number, DPI cap |
+| Unit (`imgopt-ocr`) | model names, runtime config (threads, batches, opt level, spinning), confidence weighting, EXIF orientation |
+| Unit (`imgopt-ocr-cli`) | page-range parsing, opt-level bounds, worker bounds, benchmark-flag parsing |
+| Component (`ocr/tests/pipeline.rs`) | text-only skips OCR, scanned uses OCR in order, mixed order, parallel workers overlap and keep order, renderer/OCR overlap, worker failure page number, progress callback, 21-page rejection, 25 MiB rejection, unsupported type, PNG dimensions, DPI cap, page selection, phase stats |
+| Unit (`imgopt-ocr-lambda`) | worker/thread defaults, page-progress updates, retry classification, artifacts |
 | Integration (`ocr/tests/liteparse.rs`) | BOE text routing + 300 DPI render, Quixote scanned routing, mixed PDF, text-only pipeline, real tiny-model OCR |
 | Performance (`ocr/tests/performance.rs`) | 20-page release envelope, 15-minute budget |
+| Harness (`scripts/ocr/tests`) | timing parser, Docker matrix command, GB-s/RSS summary, document CER drift, fixture generation |
 
 ## Phase 1 measurements
 
@@ -296,6 +342,57 @@ includes PNG decode through the `image` crate and model load, and the local
 Docker CPU allocation varies between runs. Both are well inside the 15-minute
 Lambda limit. Render time is excluded here and remains the 12.3 s JPEG / 36.3 s
 PNG measurement from phase 0.
+
+### Speed matrix (December 2026)
+
+`scripts/ocr/bench_matrix.py` and `scripts/ocr/make_fixtures.py` reproduce the
+speed experiments on `boe20.pdf`, `dense20.pdf` and `quixote3.pdf`. The full
+evidence, including host variance and failure cases, is in
+[`docs/research/ocr-speed-2026-12.md`](research/ocr-speed-2026-12.md).
+
+Headline results on BOE20 (three same-session runs per shape; wall p50; GB-s is
+memory x wall and includes model load, excludes S3/DynamoDB overhead):
+
+| Shape | Wall p50 | Wall p95 | GB-s | Peak RSS | Text |
+|---|---:|---:|---:|---:|---|
+| Same-session baseline: 2 vCPU, 2 threads, opt 1 | 157.5 s | 165.0 s | 463 | 32.5% | reference |
+| 5 in-process workers, 4 vCPU / 7,077 MB | 82.4 s | 86.5 s | 569 | 56.8% | identical |
+| **5 in-process workers, 5 vCPU / 8,846 MB** | **67.7 s** | **68.2 s** | **584** | **45.1%** | **identical** |
+| 4 in-process workers, 4 vCPU / 7,077 MB | 73.0 s | 74.7 s | 504 | 45.3% | identical |
+| Historical baseline: 2 vCPU, 2 threads, opt 1 | 183.2 s | - | 538 | - | reference |
+| 1 vCPU, 1 thread, opt 1 | 283.7 s | - | 490 | - | identical |
+| 4 vCPU, 4 threads, opt 1 | 130.0 s | - | 898 | - | identical |
+
+- The five-worker 5-vCPU shape is 2.33x faster than the same-session baseline.
+  Page text and confidence are identical across all 12 runs. It is the only
+  measured shape that meets the 70 s gate (67.7 s p50, 68.2 s p95).
+- The 7,077 MB tier is 4 vCPU, not 5. Five workers there take 82.4 s p50
+  because they oversubscribe the four vCPUs; four workers on the same tier take
+  73.0 s. The earlier 68.5 s result used five Docker CPUs at 7,077 MB, which is
+  not a real Lambda tier. Production memory is 8,846 MB.
+- Pipeline GB-s are 584 vs 463 (+26%); with the ~10 s Lambda overhead they are
+  ~671 vs ~492 (+36%). At 200 jobs/month that is ~34% of the free tier, ~39%
+  with a 15% contingency. The free tier is not the constraint at this volume.
+- OCR is ~97% of wall time; the renderer overlaps recognition. Render and decode
+  are no longer additive stages.
+- `opt-level=3` plus spin off cuts 20-25% with byte-identical text.
+- Region batching (8/16) is slower, reaches ~84% of a 1.769 GB container's
+  memory and changes text. At 16 it can OOM.
+- Dynamic INT8 was 3.5x slower than the small model on CPU. `tiny` is 3.5-4.3x
+  faster but loses 3.1% CER on the dense Quixote scan, so it stays an optional
+  fast preset.
+- Detector 736 saves ~8% on BOE20 but loses 0.8% CER on Quixote; it is not a
+  default change.
+- The local host has four physical cores, so page-worker scaling saturates at
+  ~2.3x. The AWS gate is still required to confirm the 5-vCPU/8,846 MB result
+  under Lambda concurrency and cold starts.
+
+Architecture A is implemented: five single-thread workers at 8,846 MB
+(5 vCPU), one `OarOcr` engine per worker and serialized PDFium. A dedicated
+renderer thread feeds page PNGs to the workers through a channel, so rendering
+overlaps recognition without touching PDFium from two threads. The four-worker
+7,077 MB shape is the cost-first fallback, but at 73.0 s p50 / 74.7 s p95 it
+misses the 70 s gate; it is not a drop-in replacement for the gate.
 
 ## Lambda and API (local phase 2)
 
@@ -333,11 +430,20 @@ Environment:
 | `OUTPUTS_BUCKET` | `imgopt-outputs-dev` |
 | `OCR_MODELS_DIR` | `$OAR_HOME`, then `/var/task/models` |
 | `OCR_MODEL_SIZE` | `small` (`tiny` or `small`) |
-| `OCR_THREADS` | `2` |
+| `OCR_WORKERS` | `5` (clamped to 1..=16; 5 workers need the 5-vCPU/8,846 MB tier; 7,077 MB is 4 vCPU and measures 82.4 s) |
+| `OCR_THREADS` | `1` when `OCR_WORKERS > 1`, otherwise `2` |
+| `OCR_OPT_LEVEL` | `3` |
+| `OCR_ALLOW_SPINNING` | `false` |
 | `OCR_DPI` | `300` |
 | `OCR_DET_LIMIT` | `960` |
 | `LD_LIBRARY_PATH` | `/var/task` |
 | `PDFIUM_LIB_PATH` | `/var/task` |
+
+The Lambda runs five page workers, each with one `OarOcr` engine and one ORT
+thread, inside 8,846 MB. PDF rendering stays serialized on a dedicated thread
+while the workers decode and recognize pages from a channel. Page progress is
+written to DynamoDB from a separate task while recognition runs. The image
+worker keeps 3,008 MB and its existing behavior.
 
 Retries follow SQS: permanent validation/PDF errors fail the job once;
 transient I/O, render and model errors release the job and retry up to three
@@ -401,6 +507,18 @@ values. The artifact shrank from 48.5 to 47.9 MiB (89.6 to 87.2 MiB raw) by
 disabling unused AWS SDK features (SSO, `credential_process`, SigV4a) and
 stripping `libpdfium.so`.
 
+Re-run on 2026-12-04 with the corrected 8,846 MB / 5-vCPU shape: the full
+20-page BOE PDF (15.35 MiB, 0 text pages, 20 OCR pages) succeeded through the
+real API/S3/SQS/Lambda path. The Lambda OCR stage took **66.8 s**; job creation
+to success was ~72.8 s including upload, queue and polling. Confidence 0.9927,
+progress 40% -> 82% -> 100%, and both JSON (193,761 bytes) and Markdown
+(62,271 bytes) downloaded. This is the 20-page integration check that the
+earlier 3/5-page runs did not cover. The 4-page mixed PDF (1 text page + 3 OCR
+pages) succeeded in 23.2 s with confidence 0.9793. The 20-page dense Quixote
+PDF (20.3 MiB, 48 MP per double-page scan) succeeded in 81.7 s with confidence
+0.9776; it is an extreme case above the 70 s BOE20 target, not the product
+reference.
+
 The 47.9 MiB ZIP leaves about 2.1 MiB under the 50 MiB direct-Lambda limit.
 Keep the S3 code path (`lambda/ocr.zip`) ready for the production handler and
 dependencies.
@@ -408,21 +526,58 @@ dependencies.
 Floci cold start is about 1 s for a text-layer PDF; the first OCR page adds
 about 2.5 s of model load. These are local container numbers, not AWS Lambda
 init durations. Concurrency was not measured; the local Floci Lambda is a
-single-instance check. The 3-page PDF is slower per page (10.4 s) than the
-phase-1 release benchmark (7.56 s) because it includes PDF render and runs in
-the Lambda runtime.
+single-instance check. After architecture A, the 5-page BOE job took 23.2 s
+(4.6 s/page) with five engines and live progress (40% -> 49% -> 67% -> 100%);
+confidence 0.9929. The 3-page Quixote job took 23.7-28.5 s across runs and
+confidence 0.9793, matching the pre-change output. All runs downloaded the JSON
+and Markdown artifacts.
+
+### AWS dev Terraform (planned 2026-12-04)
+
+The dev stack now has a Terraform path for OCR. `infra/modules/ocr` creates the
+x86_64 Lambda, its IAM role, event source mapping and log group;
+`infra/modules/jobs` creates the OCR table, queue, DLQ and the second S3
+notification for `ocr/uploads/`, gated by `enable_ocr` (true only in dev);
+`infra/modules/api` adds the OCR table permissions and the `ocr/uploads/*`
+presign scope.
+
+The reviewed dev plan is **12 to add, 5 to change, 0 to destroy**:
+
+- New: `imgopt-ocr-jobs-dev` table, `imgopt-ocr-jobs-dev` queue and DLQ,
+  `imgopt-ocr-worker-dev` Lambda (8,846 MB, 900 s, `OCR_WORKERS=5`,
+  `OCR_THREADS=1`, small/300 DPI/opt 3, reserved concurrency 5), role, event
+  source mapping, log group and three alarms.
+- Changed in place: API IAM/env, the `ocr/uploads/` lifecycle rule, the S3
+  notification, and the API/worker code hashes from the local artifacts.
+- The queue visibility timeout is 5,400 s (6x the 900 s function timeout) and
+  the DLQ keeps `maxReceiveCount = 3`.
+
+The plan was generated with an empty `build/api.zip` placeholder, matching CI.
+Do not apply it as-is: rebuild `build/api.zip`, `build/worker.zip` and
+`build/ocr.zip` from the integrated branch first. No applyable plan file is
+kept because the artifact hashes are placeholders. `terraform validate` passes
+for dev and prod; prod keeps `enable_ocr = false` until the production rollout.
 
 ## Cost envelope and free-tier guardrails
 
 Estimates from local measurements, not a production bill. Lambda bills
-GB-seconds from the first millisecond of each invocation, including init.
+GB-seconds from the first millisecond of each invocation, including init. The
+per-job free-tier math, shared-allowance limits and volume thresholds are in
+[`docs/research/ocr-free-tier-2026-12.md`](research/ocr-free-tier-2026-12.md).
 
 | Scenario | GB-s per job | Jobs inside 400,000 GB-s |
 |---|---:|---:|
 | Text-layer PDF, 1 page | ~0.09 | request-bound (~1M) |
 | Scanned image or 1 OCR page, small | ~22.7 | ~17,600 |
-| 20-page scanned PDF at 7.56 s/page | ~455 | ~880 |
-| 20-page scanned PDF at 10.4 s/page | ~625 | ~640 |
+| 20-page, 5 workers, 5 vCPU, pipeline 67.7 s | ~584 | ~685 |
+| 20-page, 5 workers, 5 vCPU, +10 s Lambda overhead | ~671 | ~596 |
+| 20-page dense double-page scan (E2E 81.7 s) | ~792 | ~505 |
+| 20-page, 5 workers, 4 vCPU, pipeline 82.4 s | ~569 | ~703 |
+| 20-page, 5 workers, 4 vCPU, +10 s Lambda overhead | ~638 | ~627 |
+| 20-page, 4 workers, 4 vCPU, pipeline 73.0 s | ~504 | ~794 |
+| 20-page, 4 workers, 4 vCPU, +10 s Lambda overhead | ~573 | ~698 |
+| 20-page, baseline 1 worker, 2 threads, pipeline 157.5 s | ~463 | ~864 |
+| 20-page, baseline 1 worker, 2 threads, +10 s overhead | ~492 | ~813 |
 
 The 400,000 GB-s and 1M requests always-free allowance is shared with the
 image worker and applies to both x86 and ARM. At 3.008 GB, the scanned-page
@@ -430,15 +585,23 @@ cost dominates long before the request count matters.
 
 Guardrails:
 
-- The 20-page cap bounds the worst case at roughly 455-625 GB-s per job.
-  Validate size, format and page count before enqueuing OCR so invalid jobs do
-  not consume model time.
+- The 20-page cap bounds the BOE20 worst case at roughly 671-676 GB-s per job;
+  a 20-page double-page dense scan measured ~792 GB-s (81.7 s E2E). Validate
+  size, format and page count before enqueuing OCR so invalid jobs do not
+  consume model time.
 - Permanent validation/PDF errors fail after the first receive. Transient
   retries stop at three receives; every retry re-runs OCR from scratch.
 - Text-layer PDFs never load models and stay at tens of milliseconds.
 - Keep `small` and 300 DPI as the default. `tiny` is ~3.5x faster but drops the
-  BOE confidence from 0.993 to 0.981; 200 DPI saves ~15% only on double-page
-  scans and changes recognized text, so neither is a free win.
+  BOE confidence from 0.993 to 0.981 and loses 3.1% CER on the dense Quixote
+  scan; 200 DPI saves almost no time and changes text. Neither is a free win.
+- `opt-level=3` and `allow-spinning=false` are the Lambda defaults: 20-25%
+  faster with identical text. The AWS gate still has to confirm the parallel
+  shape end to end.
+- Keep the 20-page cap and reserved concurrency; five workers at 8,846 MB are
+  ~584 GB-s per job on the local pipeline (~671 with Lambda overhead), so the
+  free tier covers ~596 jobs/month with that overhead before the image worker.
+  At the 200 jobs/month working assumption the OCR share is ~34-39%.
 - Set reserved concurrency on the OCR Lambda in production as a hard cost cap
   and to protect the shared account concurrency.
 - Beyond the free tier, x86 duration is $0.0000166667/GB-s and ARM
@@ -454,13 +617,21 @@ Guardrails:
 
 - Measure AWS Lambda cold start, concurrency and the 20-page path; Floci gives
   ~1 s text-layer init and ~2.5 s model load, but those are local container
-  numbers.
-- Production Terraform for the OCR table, queue, role, S3 notification and
-  Lambda is not written yet. Include reserved concurrency as a cost cap, an
-  artifact TTL and 7-day log retention.
+  numbers. The phase-1 speed matrix is local Docker, not Lambda.
+- Architecture A is implemented (five single-thread workers, atomic page queue,
+  one `OarOcr` per worker, serialized PDFium, page progress). It still needs the
+  AWS gate: <=70 s, identical text, peak RSS <80%, GB-s within +10% of the
+  same-session baseline, 10/10 runs without a PDFium crash. The local host is
+  the limiting factor for the in-process number.
+- Dev Terraform for the OCR table, queue, role, S3 notification and Lambda is
+  written and planned (12 add, 5 change, 0 destroy). Production rollout and the
+  AWS gate are pending; keep reserved concurrency as a cost cap, the artifact
+  TTL and 7-day log retention.
 - Merge text layer and OCR output on mixed pages; improve OCR reading order.
 - Verify PP-OCRv6 weight redistribution terms and add third-party notices for
   PDFium, `liteparse`, ONNX Runtime and the models before shipping.
 - Dense index pages still use detector limit 960; tiling is a later optimization.
+- Revisit static INT8 only with a calibration set and a confirmed VNNI host;
+  dynamic INT8 was slower than the small model on this CPU.
 - `liteparse` pulls `image/default-formats` (EXR and other decoders). A minimal
   feature build is the next artifact-size lever after the current 47.9 MiB ZIP.
