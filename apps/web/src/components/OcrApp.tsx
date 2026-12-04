@@ -129,6 +129,7 @@ export default function OcrApp({ lang }: Props) {
         if (widgetIdRef.current) window.turnstile.remove(widgetIdRef.current);
         widgetIdRef.current = window.turnstile.render(widgetHostRef.current, {
           sitekey: PUBLIC_TURNSTILE_SITE_KEY,
+          action: "imgopt-upload",
           theme: "light",
           size: "flexible",
           appearance: "interaction-only",
