@@ -15,6 +15,15 @@ const year = new Date().getFullYear();
     <div>
       <p class="font-display text-2xl leading-tight tracking-[-0.01em] text-ink">{t.footer.tagline}</p>
       <p class="mt-3 max-w-sm text-sm leading-6 text-muted">{t.footer.builtBy}</p>
+      <a
+        class="nav-link mt-2 inline-flex text-sm font-semibold"
+        href="https://www.edwinpacheco.me"
+        target="_blank"
+        rel="noreferrer noopener"
+        aria-label={t.nav.portfolioLabel}
+      >
+        edwinpacheco.me <span aria-hidden="true">↗</span>
+      </a>
     </div>
 
     <nav aria-label={t.footer.legal} class="text-sm">

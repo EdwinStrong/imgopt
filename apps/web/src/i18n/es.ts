@@ -21,6 +21,8 @@ export const es = {
     terms: "Términos",
     github: "GitHub",
     githubLabel: "Ver el código de imgopt en GitHub",
+    portfolio: "Portafolio",
+    portfolioLabel: "Abrir el portafolio de Edwin Pacheco en una pestaña nueva",
   },
   hero: {
     titleBefore: "Imágenes más ligeras.",

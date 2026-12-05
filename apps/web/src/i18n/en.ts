@@ -23,6 +23,8 @@ export const en: Dictionary = {
     terms: "Terms",
     github: "GitHub",
     githubLabel: "View imgopt source on GitHub",
+    portfolio: "Portfolio",
+    portfolioLabel: "Open Edwin Pacheco's portfolio in a new tab",
   },
   hero: {
     titleBefore: "Lighter images.",
