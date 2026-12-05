@@ -35,6 +35,23 @@ def test_read_without_token_is_forbidden(client: TestClient) -> None:
     assert response.json()["code"] == "job_token_invalid"
 
 
+def test_malformed_token_is_forbidden(client: TestClient) -> None:
+    job_id = _create(client)["jobId"]
+    response = client.get(
+        f"/api/v1/jobs/{job_id}",
+        headers={"X-Imgopt-Job-Token": "garbage"},
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "job_token_invalid"
+
+
+def test_download_without_token_is_forbidden(client: TestClient) -> None:
+    job_id = _create(client)["jobId"]
+    response = client.get(f"/api/v1/jobs/{job_id}/download/avif")
+    assert response.status_code == 403
+    assert response.json()["code"] == "job_token_invalid"
+
+
 def test_read_with_token_succeeds(client: TestClient) -> None:
     created = _create(client)
     response = client.get(
