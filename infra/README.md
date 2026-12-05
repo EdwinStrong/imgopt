@@ -157,6 +157,19 @@ aws lambda update-function-configuration `
 - The API reads these parameters at runtime with a role scoped to
   `/imgopt/<env>/*`.
 
+## Residual risks
+
+These findings are accepted, not fixed, in the current hardening plan:
+
+| Risk | Decision | Reason | Review when |
+|---|---|---|---|
+| State on SSE-S3, not a CMK | Accepted | The bucket is private and versioned; a CMK adds a state-lockout path | Managed-key encryption is required or state leaves the dedicated bucket |
+| No AWS WAF on CloudFront | Accepted | Fixed cost and managed rules; Cloudflare already filters normal traffic | Abuse incidents occur or the budget allows it |
+| Full CSP in `<meta>`, not a header | Accepted | Hashes are generated at build; a static CloudFront header drifts | Astro can emit per-build headers or the site moves to a server |
+| OCR role access to `ocr/uploads/*` and `outputs/ocr/*` | Accepted | The worker needs per-job read/write; IAM cannot filter by dynamic prefix | An STS session with a per-job policy becomes possible |
+| API and OCR without reserved concurrency | Accepted | The account limit is 10; reserving would leave the unreserved pool below the minimum | The concurrency quota is increased |
+| `x-amzn-*` and `via: cloudfront` visible | Accepted | Added by the platform; hiding them is not a real barrier | The edge is migrated |
+
 ## Environments
 
 | Env | Domain | State key | Notes |
