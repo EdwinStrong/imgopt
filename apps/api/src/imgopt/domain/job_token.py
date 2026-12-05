@@ -31,6 +31,8 @@ class JobTokenCodec:
 
         if version != _VERSION:
             raise InvalidJobToken(_REJECTED)
+        if not mac.isascii():
+            raise InvalidJobToken(_REJECTED)
         if not secrets.compare_digest(mac, self._mac(f"{version}.{raw_job_id}.{raw_expires}")):
             raise InvalidJobToken(_REJECTED)
         if raw_job_id != str(job_id):

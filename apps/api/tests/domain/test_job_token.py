@@ -47,7 +47,7 @@ def test_rejects_tampered_token() -> None:
         codec.verify(token=tampered, job_id=job_id, now=FIXED_NOW)
 
 
-@pytest.mark.parametrize("token", ["", "v1", "v1.nope", "v1.a.b.c.d"])
+@pytest.mark.parametrize("token", ["", "v1", "v1.nope", "v1.a.b.c.d", "v1.a.b.é"])
 def test_rejects_malformed_token(token: str) -> None:
     with pytest.raises(InvalidJobToken):
         _codec().verify(token=token, job_id=JobId.new(), now=FIXED_NOW)
