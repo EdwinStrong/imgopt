@@ -17,6 +17,7 @@ import type { components } from "../lib/api-types";
 import { formatBytes } from "../lib/format";
 import {
   clearJobSession,
+  hasStoredJobSession,
   readJobSession,
   storeJobSession,
   type JobSession,
@@ -214,6 +215,9 @@ export default function OptimizerApp({ lang }: Props) {
   useEffect(() => {
     const session = readJobSession(JOB_KEY);
     if (!session) {
+      if (hasStoredJobSession(JOB_KEY)) {
+        dispatch({ type: "job_gone", message: t.uploader.errors.expired });
+      }
       clearJobSession(JOB_KEY);
       return;
     }

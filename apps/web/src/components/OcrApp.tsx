@@ -16,6 +16,7 @@ import type { components } from "../lib/api-types";
 import { formatBytes } from "../lib/format";
 import {
   clearJobSession,
+  hasStoredJobSession,
   readJobSession,
   storeJobSession,
   type JobSession,
@@ -288,6 +289,10 @@ export default function OcrApp({ lang }: Props) {
   useEffect(() => {
     const session = readJobSession(JOB_KEY);
     if (!session) {
+      if (hasStoredJobSession(JOB_KEY)) {
+        setError(t.ocr.uploader.errors.expired);
+        setPhase("failed");
+      }
       clearJobSession(JOB_KEY);
       return;
     }

@@ -30,6 +30,14 @@ export function readJobSession(key: string): JobSession | null {
   }
 }
 
+export function hasStoredJobSession(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function storeJobSession(key: string, session: JobSession): void {
   try {
     sessionStorage.setItem(key, JSON.stringify(session));
