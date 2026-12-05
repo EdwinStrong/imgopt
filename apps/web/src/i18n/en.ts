@@ -169,7 +169,7 @@ export const en: Dictionary = {
       },
       {
         heading: "Security",
-        body: "Buckets are private. Downloads use signed URLs valid for ten minutes. The job identifier is the only credential and is not indexed. The original file is never served without re-encoding.",
+        body: "Buckets are private. Downloads use signed URLs valid for ten minutes. The job access token is the only credential and is not indexed. The original file is never served without re-encoding.",
       },
       {
         heading: "Your rights",
