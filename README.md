@@ -7,51 +7,114 @@ or JPEG becomes Markdown to read and JSON to process. Upload without an account.
 Images are never watermarked, and your files are deleted automatically within
 72 hours at most.
 
-Image processing and OCR run on imgopt's own AWS infrastructure, so no external
-OCR provider receives your document.
+[Try the dev preview](https://imgopt-dev.edwinpacheco.me/en/optimize/) ·
+[Run it locally](#local-development) ·
+[Architecture](ARCHITECTURE.md)
 
-![imgopt interface](docs/architecture/imgopt-home.png)
+![Upload an image, compare the AVIF with the original, and download the variants](docs/architecture/imgopt-optimizer.gif)
 
-![OCR extracted text](docs/architecture/imgopt-ocr.png)
+*Upload, process, compare and download. The example goes from a 594 KB JPEG to a
+290 KB AVIF, 51% smaller at full size.*
 
-![AWS architecture](docs/architecture/imgopt-aws.png)
+## What you get
+
+- **Three web-ready sizes from one upload.** An optimized JPEG, an AVIF and a
+  480 px thumbnail, each with its own dimensions, weight and savings.
+- **Proof before you download.** Drag the divider to compare the original with
+  the AVIF; the full-size reduction is shown above the image.
+- **Text you can use.** OCR returns Markdown to read and JSON to process, with
+  the page count and the confidence of the recognition.
+- **No account, no watermark.** Upload, wait, download. No sign-up, no email and
+  no branding added to your images.
+- **Private by default.** Uploads and outputs live in private S3 buckets.
+  Downloads use signed URLs that expire after 10 minutes, and files are deleted
+  automatically within 72 hours at most.
+- **OCR stays on imgopt's infrastructure.** Recognition runs on imgopt's own AWS
+  stack with an open model, so no external OCR provider receives the document.
+
+## See it work
+
+![Optimizer result with a before/after comparison and the size reduction](docs/architecture/imgopt-optimizer-result.jpg)
+
+*The optimizer returns all three variants. This example goes from 594 KB to a
+290 KB AVIF at full size, plus a 38 KB thumbnail.*
+
+![OCR result with English extracted text and 99.14% confidence](docs/architecture/imgopt-ocr.png)
+
+*OCR returns Markdown and JSON. This one-page English scan scored 99.14%
+confidence.*
+
+[Try OCR in the dev preview →](https://imgopt-dev.edwinpacheco.me/en/ocr/)
+
+## Why imgopt
+
+Most image tools ask for an account, add a watermark or send your documents to
+a third-party OCR API. imgopt does none of that.
+
+- The optimizer and both workers run on imgopt's own AWS infrastructure.
+- OCR uses an open recognition model that imgopt runs itself, not an external
+  OCR provider.
+- Files are private and temporary: no account, no contact details and no history
+  tied to your identity.
+- The source is open on [GitHub](https://github.com/EdwinStrong/imgopt). The
+  architecture decisions and the full runtime map are in
+  [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## How it works
 
-1. Cloudflare fronts the site with a rate-limit rule and Turnstile.
-2. CloudFront serves the Astro site from S3 and routes `/api/*` to a FastAPI
-   Lambda through a Function URL + OAC.
-3. The browser asks the API for a presigned POST, then uploads directly to S3.
-4. **Image optimizer:** S3 emits `ObjectCreated` to SQS; a Rust Lambda claims the
-   job, re-encodes the image, writes the variants to a private S3 bucket and
-   updates DynamoDB.
-5. **OCR:** `ocr/uploads/*` emits `ObjectCreated` to a separate OCR queue. A Rust
-   OCR Lambda (PP-OCRv6, ONNX Runtime, PDFium) writes `document.json` and
-   `document.md` to the outputs bucket and updates a separate OCR table. Text
-   layer PDFs skip the model.
-6. The browser polls the job and either requests a 10-minute signed URL or, for
-   OCR, reads the Markdown through `GET /api/v1/ocr/jobs/{id}/text` and renders
-   it in the copy panel.
+1. **Upload.** The browser asks the API for a presigned POST and uploads the file
+   directly to a private S3 bucket.
+2. **Process.** S3 emits an event to SQS. A Rust Lambda claims the job and writes
+   the image variants or OCR artifacts to a private outputs bucket.
+3. **Download.** The page polls the job, then downloads through short-lived
+   signed URLs. OCR text is read through the API with the job's access token.
 
-The full decisions are in the [ADRs](docs/adr/README.md). The OCR pipeline,
-limits and local workflow are in [`docs/ocr.md`](docs/ocr.md).
+```mermaid
+flowchart LR
+  B[Browser] -->|presigned upload| U[(S3 uploads)]
+  B -->|job status| A[FastAPI]
+  U -->|event| Q[SQS]
+  Q --> W[Rust workers]
+  W --> O[(S3 outputs)]
+  O -->|signed URL| B
+```
 
-**Status:** The optimizer and OCR are running in the dev environment. Production
+Cloudflare and CloudFront sit in front of the site and API. The full AWS
+deployment view is in [`docs/architecture/`](docs/architecture/README.md); the
+code map and invariants are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+<details>
+<summary>Full AWS deployment diagram</summary>
+
+![AWS architecture](docs/architecture/imgopt-aws.png)
+
+</details>
+
+**Status:** the optimizer and OCR are running in the dev preview. Production
 follows tagged releases; OCR is not enabled there yet. See
 [`docs/ocr.md`](docs/ocr.md).
 
 ## Stack
 
-| Layer | Choice |
-|---|---|
-| Frontend | Astro 7 static + two React 19 islands (optimizer, OCR) + Tailwind CSS 4 |
-| API | Python 3.14, FastAPI, AWS Lambda Web Adapter, arm64 |
-| Worker | Pure Rust (`image`, `ravif`, `rav1d`, `oxipng`), `provided.al2023`, arm64 |
-| OCR | Rust `provided.al2023`, x86_64, PP-OCRv6 small, ONNX Runtime and PDFium; separate SQS queue and DynamoDB table |
-| Storage | S3 (site, uploads, outputs), DynamoDB on-demand + TTL (image and OCR jobs) |
-| Edge | Cloudflare (rate limit, Turnstile) → CloudFront OAC + signed URLs |
-| IaC | Terraform 1.10+, S3 native locking, GitHub OIDC |
-| Quality | ruff, ty, import-linter, pytest, cargo clippy, vitest, OpenAPI diff |
+<p>
+  <img src="docs/stack/astro.svg" width="16" height="16" alt="" /> Astro &nbsp;·&nbsp;
+  <img src="docs/stack/react.svg" width="16" height="16" alt="" /> React &nbsp;·&nbsp;
+  <img src="docs/stack/typescript.svg" width="16" height="16" alt="" /> TypeScript &nbsp;·&nbsp;
+  <img src="docs/stack/tailwindcss.svg" width="16" height="16" alt="" /> Tailwind CSS &nbsp;·&nbsp;
+  <img src="docs/stack/python.svg" width="16" height="16" alt="" /> Python &nbsp;·&nbsp;
+  <img src="docs/stack/fastapi.svg" width="16" height="16" alt="" /> FastAPI &nbsp;·&nbsp;
+  <img src="docs/stack/rust.svg" width="16" height="16" alt="" /> Rust &nbsp;·&nbsp;
+  <img src="docs/stack/aws.svg" width="16" height="16" alt="" /> AWS &nbsp;·&nbsp;
+  <img src="docs/stack/terraform.svg" width="16" height="16" alt="" /> Terraform &nbsp;·&nbsp;
+  <img src="docs/stack/docker.svg" width="16" height="16" alt="" /> Docker
+</p>
+
+TypeScript and Astro for the site, Python and FastAPI for the API, Rust for the
+image and OCR workers, Terraform for the infrastructure. The site is a static
+Astro build with two React islands; the workers run as Lambdas on
+`provided.al2023`.
+
+Full runtime map: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Repository layout
 
@@ -64,66 +127,6 @@ infra/               Terraform bootstrap, modules and dev/prod environments
 docs/                ADRs, runbooks, spikes, OCR notes and architecture diagrams
 scripts/             Build, deploy, diagram and bootstrap helpers
 ```
-
-## Local development
-
-Prerequisites: Node 24, pnpm 11, uv and Python 3.12+. AWS and Rust are only
-needed for the deployed paths.
-
-```bash
-cp .env.example .env
-source scripts/dev/load-env.sh        # PowerShell: . .\scripts\dev\load-env.ps1
-uv sync --project apps/api
-pnpm install
-```
-
-Run the API and the site in two terminals:
-
-```bash
-# terminal 1
-cd apps/api
-uv run uvicorn imgopt.adapters.inbound.http.app:create_app --factory --reload --port 8000
-
-# terminal 2
-pnpm dev
-```
-
-Open `http://localhost:4321/es/` for the tool hub, `/es/optimize/` for the
-optimizer or `/es/ocr/` for OCR. The `local` API profile uses in-memory jobs and
-disk storage; an upload reaches `processing` because the in-process profile does
-not run the Rust worker. Use the Docker stack below for the complete flow, or a
-dev deployment. OCR needs the Docker stack or a dev deployment too: the API
-validates and queues the job, but the OCR Lambda is not part of the uvicorn
-process. You can also exercise the imaging pipeline directly:
-
-```bash
-cd services/worker
-cargo run --release -p imgopt-cli -- process --input photo.jpg --out /tmp/imgopt
-```
-
-The local browser flow uses Cloudflare's official always-pass Turnstile test
-keys from `.env.example`.
-
-## Full local stack with Docker
-
-The two-terminal setup above stops at `processing` because it does not run the
-Rust worker. `compose.yaml` runs the whole flow without AWS: Floci emulates S3,
-SQS, DynamoDB, SSM and Lambda, a Node edge executes the real CloudFront
-functions and validates signed URLs, and both the image and OCR workers run as
-real `provided.al2023` Lambdas.
-
-```powershell
-Copy-Item .env.local.example .env.local
-.\scripts\local\up.ps1
-```
-
-Open `http://localhost:8080` for the tool hub, `/es/optimize/` for the optimizer
-or `/es/ocr/` for OCR. The first run builds the web app, both workers and the
-API image, so it takes longer. See
-[`docs/architecture/local-stack.md`](docs/architecture/local-stack.md) for the
-topology diagram and resource map, [`docs/local-cloud.md`](docs/local-cloud.md)
-for commands, tests, troubleshooting and fidelity limits, and
-[`docs/ocr.md`](docs/ocr.md) for the OCR pipeline and models.
 
 ## API
 
@@ -152,6 +155,67 @@ the web types are generated from it. Job reads require
 response. OCR routes are always registered. The OCR queue, worker and table
 exist only where `enable_ocr` is enabled, so production has no OCR backend
 today.
+
+## Local development
+
+Prerequisites: Node 24, pnpm 11, uv and Python 3.12+. AWS and Rust are only
+needed for the deployed paths.
+
+```bash
+cp .env.example .env
+source scripts/dev/load-env.sh        # PowerShell: . .\scripts\dev\load-env.ps1
+uv sync --project apps/api
+pnpm install
+```
+
+Run the API and the site in two terminals:
+
+```bash
+# terminal 1
+cd apps/api
+uv run uvicorn imgopt.adapters.inbound.http.app:create_app --factory --reload --port 8000
+
+# terminal 2
+pnpm dev
+```
+
+Open `http://localhost:4321/en/` for the English hub, `/en/optimize/` for the
+optimizer or `/en/ocr/` for OCR. The Spanish pages are under `/es/`. The `local`
+API profile uses in-memory jobs and disk storage; an upload reaches `processing`
+because the in-process profile does not run the Rust worker. Use the Docker stack
+below for the complete flow, or a dev deployment. OCR needs the Docker stack or a
+dev deployment too: the API validates and queues the job, but the OCR Lambda is
+not part of the uvicorn process. You can also exercise the imaging pipeline
+directly:
+
+```bash
+cd services/worker
+cargo run --release -p imgopt-cli -- process --input photo.jpg --out /tmp/imgopt
+```
+
+The local browser flow uses Cloudflare's official always-pass Turnstile test keys
+from `.env.example`.
+
+## Full local stack with Docker
+
+The two-terminal setup above stops at `processing` because it does not run the
+Rust worker. `compose.yaml` runs the whole flow without AWS: Floci emulates S3,
+SQS, DynamoDB, SSM and Lambda, a Node edge executes the real CloudFront functions
+and validates signed URLs, and both the image and OCR workers run as real
+`provided.al2023` Lambdas.
+
+```powershell
+Copy-Item .env.local.example .env.local
+.\scripts\local\up.ps1
+```
+
+Open `http://localhost:8080/en/` for the English hub, `/en/optimize/` for the
+optimizer or `/en/ocr/` for OCR. The Spanish pages are under `/es/`. The first
+run builds the web app, both workers and the API image, so it takes longer. See
+[`docs/architecture/local-stack.md`](docs/architecture/local-stack.md) for the
+topology diagram and resource map, [`docs/local-cloud.md`](docs/local-cloud.md)
+for commands, tests, troubleshooting and fidelity limits, and
+[`docs/ocr.md`](docs/ocr.md) for the OCR pipeline and models.
 
 ## Deploy
 
