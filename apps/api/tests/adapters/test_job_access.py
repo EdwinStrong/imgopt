@@ -1,6 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from imgopt.adapters.inbound.http.app import create_app
+from imgopt.config import Settings
+
 pytestmark = pytest.mark.component
 
 UPLOAD = {
@@ -68,6 +71,18 @@ def test_token_cannot_read_another_job(client: TestClient) -> None:
         headers={"X-Imgopt-Job-Token": second["accessToken"]},
     )
     assert response.status_code == 403
+
+
+def test_reads_are_limited_per_job(settings: Settings) -> None:
+    limited = settings.model_copy(update={"read_rate_limit_per_hour": 0})
+    with TestClient(create_app(limited)) as client:
+        created = _create(client)
+        response = client.get(
+            f"/api/v1/jobs/{created['jobId']}",
+            headers={"X-Imgopt-Job-Token": created["accessToken"]},
+        )
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
 
 
 def test_expired_token_is_forbidden(client: TestClient) -> None:

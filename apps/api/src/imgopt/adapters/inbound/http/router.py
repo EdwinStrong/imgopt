@@ -47,6 +47,7 @@ from imgopt.domain.errors import (
     InvalidClientIp,
     JobNotFound,
     JobNotReady,
+    RateLimited,
     UnsupportedContentType,
     UploadTooLarge,
 )
@@ -93,11 +94,19 @@ def job_access(
 ) -> None:
     """Require the token issued when the job was created."""
 
+    parsed = JobId.parse(job_id)
     container.job_tokens.verify(
         token=job_token or "",
-        job_id=JobId.parse(job_id),
+        job_id=parsed,
         now=container.clock.now(),
     )
+    decision = container.rate_limiter.hit(
+        subject=f"read:{parsed}",
+        limit=container.settings.read_rate_limit_per_hour,
+        window_seconds=3600,
+    )
+    if not decision.allowed:
+        raise RateLimited("Read limit reached. Try again later.", retry_after=decision.retry_after)
 
 
 JobAccess = Annotated[None, Depends(job_access)]

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     ocr_dpi: int = 300
     ocr_model_size: str = "small"
     rate_limit_per_hour: int = 20
+    read_rate_limit_per_hour: int = 1200
     job_ttl_hours: int = 24
     upload_url_ttl_seconds: int = 600
     download_url_ttl_seconds: int = 600

@@ -31,6 +31,7 @@ from imgopt.application.ports import (
     CaptchaVerifier,
     Clock,
     ObjectStorage,
+    RateLimiter,
     UrlSigner,
 )
 from imgopt.application.request_download.handler import RequestDownloadHandler
@@ -61,6 +62,7 @@ class Container:
     get_ocr_text: GetOcrTextHandler
     artifacts: ArtifactReader
     job_tokens: JobTokenCodec
+    rate_limiter: RateLimiter
     local_storage: LocalObjectStorage | None = None
     origin_secret: str | None = None
 
@@ -242,6 +244,7 @@ def build_container(settings: Settings) -> Container:
         get_ocr_text=get_ocr_text,
         artifacts=artifacts,
         job_tokens=job_tokens,
+        rate_limiter=rate_limiter,
         local_storage=local_storage,
         origin_secret=origin_secret,
     )
