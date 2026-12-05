@@ -94,8 +94,9 @@ request path.
 5. The worker claims the job, downloads the original from S3, validates and
    decodes it, writes the optimized image, AVIF and thumbnail to the outputs
    bucket, and marks the job `succeeded` with the variant metadata.
-6. The browser polls `GET /api/v1/jobs/{id}` through the edge. Once the job is
-   terminal, it calls `GET /api/v1/jobs/{id}/download/{variant}`.
+6. The browser polls `GET /api/v1/jobs/{id}` through the edge with
+   `X-Imgopt-Job-Token`. Once the job is terminal, it calls
+   `GET /api/v1/jobs/{id}/download/{variant}` with the same token.
 7. The API signs a CloudFront-style URL with the local RSA key from SSM. The
    browser requests `/files/...` from the edge; the edge verifies the policy and
    RSA-SHA1 signature, then streams the object from the outputs bucket.
@@ -103,9 +104,12 @@ request path.
    job and a presigned POST for `ocr/uploads/{id}/original`. The S3 notification
    drives the OCR queue; `imgopt-ocr-worker-local` writes `document.json` and
    `document.md` and updates `imgopt-ocr-jobs-local`.
-9. The OCR copy panel calls `GET /api/v1/ocr/jobs/{id}/text`; the API reads the
-   Markdown from the outputs bucket. The Markdown and JSON downloads use the
-   same signed `/files/*` path as the image variants.
+9. The OCR copy panel calls `GET /api/v1/ocr/jobs/{id}/text` with the job token;
+   the API reads the Markdown from the outputs bucket. The Markdown and JSON
+   downloads use the same signed `/files/*` path as the image variants.
+
+Both creation endpoints return the access token; the browser stores it with the
+job id and sends it on every read.
 
 The upload is intentionally direct. In production the browser also posts
 straight to S3, so the local stack keeps the CORS policy, presigned POST fields
@@ -145,13 +149,13 @@ sequenceDiagram
   W->>D: status succeeded + variants
 
   loop Poll until succeeded or failed
-    B->>E: GET /api/v1/jobs/{jobId}
+    B->>E: GET /api/v1/jobs/{jobId} (token)
     E->>A: proxy
     A->>D: get job
     A-->>B: status, progress, variants
   end
 
-  B->>E: GET /api/v1/jobs/{jobId}/download/{variant}
+  B->>E: GET /api/v1/jobs/{jobId}/download/{variant} (token)
   E->>A: proxy
   A->>P: read CloudFront private key
   A-->>B: signed /files/... URL
@@ -193,18 +197,18 @@ sequenceDiagram
   W->>D: status succeeded + artifacts
 
   loop Poll until succeeded or failed
-    B->>E: GET /api/v1/ocr/jobs/{jobId}
+    B->>E: GET /api/v1/ocr/jobs/{jobId} (token)
     E->>A: proxy
     A->>D: get job
     A-->>B: status, progress, artifacts
   end
 
-  B->>E: GET /api/v1/ocr/jobs/{jobId}/text
+  B->>E: GET /api/v1/ocr/jobs/{jobId}/text (token)
   E->>A: proxy
   A->>S: GET outputs/ocr/{jobId}/document.md
   A-->>B: Markdown text
 
-  B->>E: GET /api/v1/ocr/jobs/{jobId}/download/{artifact}
+  B->>E: GET /api/v1/ocr/jobs/{jobId}/download/{artifact} (token)
   E->>A: proxy
   A-->>B: signed /files/... URL
   B->>E: GET /files/outputs/ocr/...

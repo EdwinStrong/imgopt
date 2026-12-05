@@ -134,23 +134,24 @@ resource "cloudflare_ruleset" "origin_auth" {
 }
 
 # The Free plan allows one rule, a 10 s counting window, a 10 s mitigation
-# timeout, and path-only expressions. The app-level counter covers the longer
-# window, so this rule only has to stop bursts at the edge.
+# timeout, and path-only expressions. This edge rule stops bursts on every API
+# path, including status polling and OCR uploads; the fine-grained per-hour
+# creation limit lives in the application.
 resource "cloudflare_ruleset" "upload_rate_limit" {
   count = var.rate_limit_enabled ? 1 : 0
 
   zone_id     = var.cloudflare_zone_id
-  name        = "${var.project_name}-${var.environment} upload rate limit"
-  description = "Protect the presigned upload endpoint on the Free plan"
+  name        = "${var.project_name}-${var.environment} api rate limit"
+  description = "Rate limit every /api/* path per IP on the Free plan"
   kind        = "zone"
   phase       = "http_ratelimit"
 
   rules = [
     {
       action      = "block"
-      description = "/api/v1/uploads per IP"
+      description = "/api/* per IP"
       enabled     = true
-      expression  = "(http.request.uri.path eq \"/api/v1/uploads\")"
+      expression  = "starts_with(http.request.uri.path, \"/api/\")"
 
       action_parameters = {
         response = {

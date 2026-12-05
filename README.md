@@ -124,8 +124,9 @@ for commands, tests, troubleshooting and fidelity limits, and
 
 ## API
 
-Base path `/api/v1`, same-origin in production. The job UUID is the only
-credential. Errors are RFC 9457 `application/problem+json`.
+Base path `/api/v1`, same-origin in production. Creating a job returns a
+job-scoped access token; every job read sends it in `X-Imgopt-Job-Token`.
+Errors are RFC 9457 `application/problem+json`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -141,10 +142,12 @@ credential. Errors are RFC 9457 `application/problem+json`.
 | `GET` | `/healthz` | Readiness check |
 
 The committed contract is [`packages/contracts/openapi.json`](packages/contracts/openapi.json);
-the web types are generated from it. Business errors use `410`, `409`, `429`,
-`413`, `415` and `503` instead of `404`/`403` so CloudFront's custom 404 page
-cannot mask an API response. OCR routes are registered only when `enable_ocr` is
-true; production keeps that flag off.
+the web types are generated from it. Job reads require
+`X-Imgopt-Job-Token`; a missing or invalid token returns `403` with
+`job_token_invalid`. Business errors use `410`, `409`, `429`, `413`, `415` and
+`503` instead of `404` so CloudFront's custom 404 page cannot mask an API
+response. OCR routes are registered only when `enable_ocr` is true; production
+keeps that flag off.
 
 ## Deploy
 
@@ -180,8 +183,8 @@ the dominant variable cost for scanned pages; see the OCR cost envelope in
 Private buckets, OAC, a closed presigned POST policy, magic-byte validation,
 Turnstile fail-closed, hashed rate-limit keys, 10-minute signed URLs, CSP with
 hashes, HSTS, `nosniff`, no third-party fonts, and no PII in logs. OCR artifacts
-are private too: the copy panel reads them through the API with the job UUID,
-and downloads use signed URLs. See [`SECURITY.md`](SECURITY.md).
+are private too: the copy panel reads them through the API with the job access
+token, and downloads use signed URLs. See [`SECURITY.md`](SECURITY.md).
 
 ## Documentation
 

@@ -53,7 +53,7 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
 def _route_label(request: Request) -> str:
     route = request.scope.get("route")
     if route is None:
-        # Unmatched paths can contain a job UUID, which is the download credential.
+        # Unmatched paths can contain a job UUID, which must not be logged.
         return f"{request.method} <unmatched>"
     return f"{request.method} {route.path}"
 

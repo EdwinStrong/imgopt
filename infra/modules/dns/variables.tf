@@ -44,17 +44,17 @@ variable "rate_limit_enabled" {
 
 variable "rate_limit_requests" {
   type    = number
-  default = 10
+  default = 30
 }
 
 variable "rate_limit_period_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "rate_limit_mitigation_seconds" {
   type    = number
-  default = 60
+  default = 10
 }
 
 variable "tags" {

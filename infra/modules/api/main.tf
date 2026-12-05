@@ -106,6 +106,22 @@ resource "aws_iam_role_policy" "api" {
   policy = data.aws_iam_policy_document.api.json
 }
 
+resource "random_password" "job_token" {
+  length  = 64
+  special = false
+  upper   = true
+  lower   = true
+  numeric = true
+}
+
+resource "aws_ssm_parameter" "job_token_secret" {
+  name        = "/${var.project_name}/${var.environment}/job-token/secret"
+  description = "HMAC secret for job-scoped access tokens"
+  type        = "SecureString"
+  value       = random_password.job_token.result
+  tags        = local.tags
+}
+
 resource "aws_lambda_function" "api" {
   function_name                  = local.function_name
   description                    = "imgopt FastAPI behind CloudFront OAC"
@@ -138,6 +154,7 @@ resource "aws_lambda_function" "api" {
         IMGOPT_TURNSTILE_SECRET_PARAM = var.turnstile_secret_param
         IMGOPT_TURNSTILE_HOSTNAME     = var.domain_name
         IMGOPT_ORIGIN_SECRET_PARAM    = var.origin_secret_param
+        IMGOPT_JOB_TOKEN_SECRET_PARAM = aws_ssm_parameter.job_token_secret.name
         IMGOPT_OPENAPI_DOCS           = "false"
         IMGOPT_PUBLIC_BASE_URL        = "https://${var.domain_name}"
         IMGOPT_MAX_UPLOAD_BYTES       = tostring(var.max_upload_bytes)

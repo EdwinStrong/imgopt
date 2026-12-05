@@ -135,8 +135,14 @@ terraform apply -replace="module.dns.random_password.origin_secret"
 
 Terraform updates SSM, the Cloudflare rule and the CloudFront Function, but the
 API caches SSM values per execution environment. Force a cold start afterwards
-(for example by redeploying the API or updating the Lambda description) or old
-instances will keep rejecting the new header until they are recycled.
+or old instances will keep rejecting the new header until they are recycled:
+
+```powershell
+aws lambda update-function-configuration `
+  --function-name imgopt-api-dev `
+  --region us-east-1 `
+  --description "origin secret rotation 2026-12-05"
+```
 
 ## State and secrets
 
@@ -146,10 +152,28 @@ instances will keep rejecting the new header until they are recycled.
 - Origin secret: created by Terraform and stored as SSM SecureString
   `/imgopt/<env>/origin/secret`. It is also in the state and the CloudFront
   Function code; rotate it with the procedure above.
+- Job access token secret: created by Terraform as `random_password.job_token`,
+  stored as SSM SecureString `/imgopt/<env>/job-token/secret`, and present in the
+  encrypted state. Rotating it invalidates every live job token: run
+  `terraform apply -replace="module.api.random_password.job_token"` from
+  `infra/envs/dev`, then force a cold start with the command above.
 - CloudFront private key: **never** in Terraform. The public pem is committed and
   the private key lives in SSM `/imgopt/<env>/cloudfront/private_key`.
 - The API reads these parameters at runtime with a role scoped to
   `/imgopt/<env>/*`.
+
+## Residual risks
+
+These findings are accepted, not fixed, in the current hardening plan:
+
+| Risk | Decision | Reason | Review when |
+|---|---|---|---|
+| State on SSE-S3, not a CMK | Accepted | The bucket is private and versioned; a CMK adds a state-lockout path | Managed-key encryption is required or state leaves the dedicated bucket |
+| No AWS WAF on CloudFront | Accepted | Fixed cost and managed rules; Cloudflare already filters normal traffic | Abuse incidents occur or the budget allows it |
+| Full CSP in `<meta>`, not a header | Accepted | Hashes are generated at build; a static CloudFront header drifts | Astro can emit per-build headers or the site moves to a server |
+| OCR role access to `ocr/uploads/*` and `outputs/ocr/*` | Accepted | The worker needs per-job read/write; IAM cannot filter by dynamic prefix | An STS session with a per-job policy becomes possible |
+| API and OCR without reserved concurrency | Accepted | The account limit is 10; reserving would leave the unreserved pool below the minimum | The concurrency quota is increased |
+| `x-amzn-*` and `via: cloudfront` visible | Accepted | Added by the platform; hiding them is not a real barrier | The edge is migrated |
 
 ## Environments
 

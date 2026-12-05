@@ -90,3 +90,9 @@ class InvalidTransition(DomainError):
     code = "invalid_transition"
     status = 409
     title = "Invalid job transition"
+
+
+class InvalidJobToken(DomainError):
+    code = "job_token_invalid"
+    status = 403
+    title = "Job access denied"

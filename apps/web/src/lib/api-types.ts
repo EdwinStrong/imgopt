@@ -183,6 +183,8 @@ export interface components {
         CreateUploadResponse: {
             /** Jobid */
             jobId: string;
+            /** Accesstoken */
+            accessToken: string;
             status: components["schemas"]["JobStatus"];
             /**
              * Expiresat
@@ -293,6 +295,8 @@ export interface components {
         OcrCreateUploadResponse: {
             /** Jobid */
             jobId: string;
+            /** Accesstoken */
+            accessToken: string;
             status: components["schemas"]["OcrJobStatus"];
             /**
              * Expiresat
@@ -581,7 +585,9 @@ export interface operations {
     get_job_api_v1_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Imgopt-Job-Token"?: string | null;
+            };
             path: {
                 job_id: string;
             };
@@ -600,6 +606,16 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -683,7 +699,9 @@ export interface operations {
     request_download_api_v1_jobs__job_id__download__variant__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Imgopt-Job-Token"?: string | null;
+            };
             path: {
                 job_id: string;
                 variant: string;
@@ -703,6 +721,16 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -893,7 +921,9 @@ export interface operations {
     get_ocr_job_api_v1_ocr_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Imgopt-Job-Token"?: string | null;
+            };
             path: {
                 job_id: string;
             };
@@ -912,6 +942,16 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -995,7 +1035,9 @@ export interface operations {
     request_ocr_download_api_v1_ocr_jobs__job_id__download__artifact__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Imgopt-Job-Token"?: string | null;
+            };
             path: {
                 job_id: string;
                 artifact: string;
@@ -1015,6 +1057,16 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1098,7 +1150,9 @@ export interface operations {
     get_ocr_text_api_v1_ocr_jobs__job_id__text_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Imgopt-Job-Token"?: string | null;
+            };
             path: {
                 job_id: string;
             };
@@ -1117,6 +1171,16 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

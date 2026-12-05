@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     turnstile_hostname: str | None = None
     turnstile_action: str = "imgopt-upload"
     origin_secret_param: str | None = None
+    job_token_secret_param: str | None = None
     s3_public_endpoint: str | None = None
     captcha_mode: Literal["turnstile", "fake"] = Field(
         default="turnstile",
@@ -53,6 +54,7 @@ class Settings(BaseSettings):
     ocr_dpi: int = 300
     ocr_model_size: str = "small"
     rate_limit_per_hour: int = 20
+    read_rate_limit_per_hour: int = 1200
     job_ttl_hours: int = 24
     upload_url_ttl_seconds: int = 600
     download_url_ttl_seconds: int = 600
