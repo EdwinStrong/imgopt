@@ -94,6 +94,36 @@ def test_ocr_download_before_success_is_409(client: TestClient) -> None:
     assert response.json()["code"] == "job_not_ready"
 
 
+def test_ocr_text_before_success_is_409(client: TestClient) -> None:
+    job_id = _upload(client).json()["jobId"]
+    response = client.get(f"/api/v1/ocr/jobs/{job_id}/text")
+    assert response.status_code == 409
+    assert response.json()["code"] == "job_not_ready"
+
+
+def test_ocr_succeeded_text(client: TestClient) -> None:
+    job = succeeded_ocr_job(now=datetime.now(UTC))
+    client.app.state.container.ocr_jobs.add(job)
+    storage = client.app.state.container.local_storage
+    assert storage is not None
+    path = storage.root / "outputs" / "ocr" / str(job.id) / "document.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes("# Hola\n\nTexto extraído.".encode())
+
+    response = client.get(f"/api/v1/ocr/jobs/{job.id}/text")
+    assert response.status_code == 200
+    assert response.json() == {"text": "# Hola\n\nTexto extraído."}
+
+
+def test_ocr_text_missing_artifact_is_410(client: TestClient) -> None:
+    job = succeeded_ocr_job(now=datetime.now(UTC))
+    client.app.state.container.ocr_jobs.add(job)
+
+    response = client.get(f"/api/v1/ocr/jobs/{job.id}/text")
+    assert response.status_code == 410
+    assert response.json()["code"] == "artifact_unavailable"
+
+
 def test_ocr_succeeded_download_and_unknown_artifact(client: TestClient) -> None:
     job = succeeded_ocr_job(now=datetime.now(UTC))
     client.app.state.container.ocr_jobs.add(job)

@@ -36,6 +36,10 @@ class ObjectStorage(Protocol):
     ) -> UploadTicket: ...
 
 
+class ArtifactReader(Protocol):
+    def read_bytes(self, *, key: str, max_bytes: int) -> bytes: ...
+
+
 class UrlSigner(Protocol):
     def sign(self, *, key: str, expires_at: datetime) -> str: ...
 

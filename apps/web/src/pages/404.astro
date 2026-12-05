@@ -2,16 +2,37 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getDictionary } from "../i18n";
 
-const t = getDictionary("es");
+// Static 404: the server does not tell us the language of the missing URL,
+// so both languages are shown, each block tagged with its own lang.
+const es = getDictionary("es");
+const en = getDictionary("en");
 ---
 
-<BaseLayout lang="es" title={t.meta.notFoundTitle} description={t.meta.notFoundDescription}>
-  <section class="shell py-20 text-center sm:py-28">
-    <p class="eyebrow justify-center">404</p>
-    <h1 class="mx-auto mt-5 max-w-xl text-4xl font-bold tracking-[-0.045em] sm:text-5xl">
-      {t.notFound.title}
+<BaseLayout lang="es" title={es.meta.notFoundTitle} description={es.meta.notFoundDescription} noindex>
+  <section class="shell py-20 sm:py-28">
+    <p class="font-display text-7xl leading-none text-accent-deep sm:text-8xl" aria-hidden="true">404</p>
+    <h1 class="mt-6 max-w-2xl text-4xl sm:text-5xl">
+      <span lang="es">{es.notFound.title}</span>
+      <span lang="en" class="mt-2 block font-display text-3xl font-normal italic text-muted sm:text-4xl">
+        {en.notFound.title}
+      </span>
     </h1>
-    <p class="mx-auto mt-4 max-w-md text-base leading-7 text-muted">{t.notFound.body}</p>
-    <a href="/es/" class="btn btn-primary mt-8">{t.notFound.back}</a>
+
+    <div class="mt-8 grid gap-10 md:grid-cols-2">
+      <div lang="es">
+        <p class="max-w-md text-base leading-7 text-ink-soft">{es.notFound.body}</p>
+        <nav aria-label="Herramientas" class="mt-6 flex flex-wrap gap-3">
+          <a href="/es/" class="btn btn-primary">{es.notFound.optimize}</a>
+          <a href="/es/ocr/" class="btn btn-secondary">{es.notFound.ocr}</a>
+        </nav>
+      </div>
+      <div lang="en" class="border-t border-line pt-8 md:border-l md:border-t-0 md:pl-10 md:pt-0">
+        <p class="max-w-md text-base leading-7 text-ink-soft">{en.notFound.body}</p>
+        <nav aria-label="Tools" class="mt-6 flex flex-wrap gap-3">
+          <a href="/en/" class="btn btn-primary">{en.notFound.optimize}</a>
+          <a href="/en/ocr/" class="btn btn-secondary">{en.notFound.ocr}</a>
+        </nav>
+      </div>
+    </div>
   </section>
 </BaseLayout>

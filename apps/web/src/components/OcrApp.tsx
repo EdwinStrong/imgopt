@@ -25,6 +25,8 @@ const DEFAULT_ACCEPTED = ["application/pdf", "image/png", "image/jpeg"];
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
 const TURNSTILE_DISABLED = PUBLIC_TURNSTILE_DISABLED === "true";
 const LOCAL_TURNSTILE_TOKEN = "local-development-token";
+const JOB_KEY = "imgopt.ocr.jobId";
+const ARTIFACT_ORDER = ["markdown", "json"];
 
 type Phase = "idle" | "requesting" | "uploading" | "processing" | "succeeded" | "failed";
 
@@ -34,6 +36,30 @@ interface Props {
 
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
+}
+
+function readJobId(): string | null {
+  try {
+    return sessionStorage.getItem(JOB_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storeJobId(jobId: string): void {
+  try {
+    sessionStorage.setItem(JOB_KEY, jobId);
+  } catch {
+    // Private mode can reject storage; polling still works in memory.
+  }
+}
+
+function clearJobId(): void {
+  try {
+    sessionStorage.removeItem(JOB_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
 }
 
 function messageForError(error: unknown, t: Dictionary): string {
@@ -83,12 +109,17 @@ export default function OcrApp({ lang }: Props) {
   const [turnstileError, setTurnstileError] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [textError, setTextError] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [resuming, setResuming] = useState(false);
 
   const controllerRef = useRef<AbortController | null>(null);
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const errorRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const accepted = (config?.limits.acceptedContentTypes ?? DEFAULT_ACCEPTED) as readonly string[];
   const maxBytes = config?.limits.maxUploadBytes ?? DEFAULT_MAX_BYTES;
@@ -111,6 +142,27 @@ export default function OcrApp({ lang }: Props) {
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const loadText = useCallback(async (jobId: string, controller: AbortController) => {
+    setText(null);
+    setTextError(false);
+    try {
+      const { data } = await api.GET("/api/v1/ocr/jobs/{job_id}/text", {
+        params: { path: { job_id: jobId } },
+        signal: controller.signal,
+      });
+      if (data) setText(data.text);
+      else setTextError(true);
+    } catch (caught) {
+      if (!isAbort(caught)) setTextError(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (TURNSTILE_DISABLED) {
@@ -204,11 +256,16 @@ export default function OcrApp({ lang }: Props) {
     controllerRef.current?.abort();
     controllerRef.current = null;
     resetWidget();
+    clearJobId();
     setFile(null);
     setJob(null);
     setError(null);
     setPhase("idle");
     setUploadProgress(0);
+    setText(null);
+    setTextError(false);
+    setCopied(false);
+    setResuming(false);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -223,11 +280,14 @@ export default function OcrApp({ lang }: Props) {
         throw new ApiProblemError((problem as { code?: string } | undefined)?.code ?? null);
       }
       setJob(data);
+      setResuming(false);
       if (data.status === "succeeded") {
         setPhase("succeeded");
+        void loadText(data.id, controller);
         return data;
       }
       if (data.status === "failed" || data.status === "expired") {
+        clearJobId();
         setPhase("failed");
         return data;
       }
@@ -235,6 +295,40 @@ export default function OcrApp({ lang }: Props) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
     throw new Error("timeout");
+  }
+
+  useEffect(() => {
+    const stored = readJobId();
+    if (!stored) return;
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setResuming(true);
+    setPhase("processing");
+    (async () => {
+      try {
+        await pollJob(stored, controller);
+      } catch (caught) {
+        if (isAbort(caught)) return;
+        clearJobId();
+        setError(messageForError(caught, t));
+        setPhase("failed");
+      }
+    })();
+    return () => controller.abort();
+    // t is stable for the page language; resume once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function copyText() {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError(t.ocr.results.copyError);
+    }
   }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -271,6 +365,7 @@ export default function OcrApp({ lang }: Props) {
       if (!data) {
         throw new ApiProblemError((problem as { code?: string } | undefined)?.code ?? null);
       }
+      storeJobId(data.jobId);
 
       setPhase("uploading");
       await uploadWithProgress({
@@ -285,6 +380,7 @@ export default function OcrApp({ lang }: Props) {
       await pollJob(data.jobId, controller);
     } catch (caught) {
       if (isAbort(caught)) return;
+      clearJobId();
       resetWidget();
       setError(messageForError(caught, t));
       setPhase("failed");
@@ -312,6 +408,12 @@ export default function OcrApp({ lang }: Props) {
 
   const progress = job?.progress ?? (phase === "uploading" ? uploadProgress : 0);
   const artifactForMetrics = job?.artifacts.find((artifact) => artifact.id === "markdown");
+  const confidence = artifactForMetrics?.confidence ?? job?.artifacts[0]?.confidence ?? null;
+  const artifacts = job
+    ? [...job.artifacts].sort(
+        (a, b) => ARTIFACT_ORDER.indexOf(a.id) - ARTIFACT_ORDER.indexOf(b.id),
+      )
+    : [];
 
   return (
     <div>
@@ -332,7 +434,7 @@ export default function OcrApp({ lang }: Props) {
           className="card rise p-6 sm:p-7"
         >
           <p className="eyebrow">{t.ocr.results.eyebrow}</p>
-          <h2 id="ocr-results-title" className="mt-3 text-2xl font-bold tracking-[-0.03em]">
+          <h2 id="ocr-results-title" className="mt-3 text-3xl">
             {t.ocr.results.title}
           </h2>
           <p className="mt-2 text-sm leading-6 text-muted">{t.ocr.results.subtitle}</p>
@@ -347,29 +449,73 @@ export default function OcrApp({ lang }: Props) {
             <div className="rounded-xl border border-line bg-surface px-4 py-3">
               <dt className="text-xs text-muted">{t.ocr.results.confidenceLabel}</dt>
               <dd className="mt-1 text-lg font-semibold">
-                {Math.round((artifactForMetrics?.confidence ?? 0) * 100)}%
+                {confidence === null ? (
+                  <>
+                    <span aria-hidden="true">—</span>
+                    <span className="sr-only">{t.ocr.results.confidenceNotApplicable}</span>
+                  </>
+                ) : (
+                  `${Math.round(confidence * 100)}%`
+                )}
               </dd>
             </div>
           </dl>
 
+          <div className="mt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 id="ocr-text-title" className="text-sm font-semibold text-ink">
+                {t.ocr.results.textTitle}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-secondary !min-h-9 !px-3 !py-1.5 !text-xs"
+                onClick={() => void copyText()}
+                disabled={text === null}
+              >
+                {copied ? t.ocr.results.copied : t.ocr.results.copy}
+              </button>
+            </div>
+            <p className="sr-only" role="status">
+              {copied ? t.ocr.results.copied : ""}
+            </p>
+            {textError ? (
+              <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm leading-6 text-danger">
+                {t.ocr.results.textError}
+              </p>
+            ) : text === null ? (
+              <p
+                className="mt-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"
+                role="status"
+              >
+                {t.ocr.results.textLoading}
+              </p>
+            ) : (
+              <pre className="md-sample mt-3 max-h-72 overflow-y-auto" tabIndex={0}>
+                {text}
+              </pre>
+            )}
+          </div>
+
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {job.artifacts.map((artifact) => (
+            {artifacts.map((artifact) => (
               <button
                 key={artifact.id}
                 type="button"
-                className="btn btn-secondary w-full"
+                className="btn btn-secondary w-full !flex-col !gap-0.5"
                 onClick={() => void download(artifact)}
                 disabled={downloading !== null}
               >
-                {downloading === artifact.id
-                  ? "…"
-                  : t.ocr.results.download.replace(
-                      "{{name}}",
-                      artifact.id === "markdown"
-                        ? t.ocr.results.markdown
-                        : t.ocr.results.json,
-                    )}
-                <span className="ml-2 text-xs font-normal text-muted">
+                <span>
+                  {downloading === artifact.id
+                    ? t.ocr.results.downloading
+                    : t.ocr.results.download.replace(
+                        "{{name}}",
+                        artifact.id === "markdown"
+                          ? t.ocr.results.markdown
+                          : t.ocr.results.json,
+                      )}
+                </span>
+                <span className="text-xs font-normal text-muted">
                   {formatBytes(artifact.bytes, lang)}
                 </span>
               </button>
@@ -392,10 +538,19 @@ export default function OcrApp({ lang }: Props) {
           </button>
         </section>
       ) : busy ? (
-        <section className="card p-6" aria-live="polite">
+        <section className="card p-6">
           <p className="eyebrow">{t.ocr.progress.title}</p>
-          <p className="mt-3 text-sm font-medium text-ink">{stageLabel(job, t)}</p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
+          <p className="mt-3 text-sm font-medium text-ink" aria-live="polite">
+            {resuming && !job ? t.ocr.progress.resuming : stageLabel(job, t)}
+          </p>
+          <div
+            className="mt-3 h-2 overflow-hidden rounded-full bg-line"
+            role="progressbar"
+            aria-label={t.ocr.progress.title}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-500"
               style={{ width: `${Math.max(5, Math.min(progress, 100))}%` }}

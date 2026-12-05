@@ -1,5 +1,6 @@
 ---
 import OcrApp from "./OcrApp";
+import SpecStrip from "./SpecStrip.astro";
 import { getDictionary, type Lang } from "../i18n";
 
 interface Props {
@@ -8,59 +9,106 @@ interface Props {
 
 const { lang } = Astro.props;
 const t = getDictionary(lang);
+const homeHref = `/${lang}/`;
+const ocrHref = `/${lang}/ocr/`;
 ---
 
-<div class="shell grid gap-10 py-10 lg:grid-cols-[1.04fr_0.96fr] lg:items-start lg:gap-14 lg:py-16">
-  <section aria-labelledby="ocr-hero-title" class="rise lg:pt-6">
-    <p class="eyebrow">
-      <span class="status-dot" aria-hidden="true"></span>
-      {t.ocr.hero.eyebrow}
-    </p>
-    <h1
-      id="ocr-hero-title"
-      class="mt-5 max-w-xl text-5xl font-bold leading-[0.94] tracking-[-0.055em] text-balance sm:text-6xl lg:text-7xl"
-    >
+<section
+  aria-labelledby="ocr-hero-title"
+  class="shell grid gap-12 pb-16 pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:items-start lg:gap-16 lg:pt-20"
+>
+  <div class="rise">
+    <h1 id="ocr-hero-title">
       {t.ocr.hero.titleBefore}
       {" "}
-      <em class="font-display font-normal italic tracking-[-0.035em] text-accent">
-        {t.ocr.hero.titleAccent}
-      </em>
+      <em class="marker">{t.ocr.hero.titleAccent}</em>
     </h1>
-    <p class="mt-6 max-w-lg text-lg leading-8 text-ink-soft text-pretty">
-      {t.ocr.hero.subtitle}
-    </p>
+    <p class="mt-7 max-w-xl text-lg leading-8 text-ink-soft text-pretty">{t.ocr.hero.subtitle}</p>
+    <nav aria-label={t.hero.toolsLabel} class="mt-9">
+      <ul class="flex flex-wrap gap-3">
+        <li><a href={homeHref} class="seg">{t.hero.optimizeTab}</a></li>
+        <li><a href={ocrHref} class="seg" aria-current="page">{t.hero.ocrTab}</a></li>
+      </ul>
+    </nav>
+  </div>
 
-    <ul class="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium text-ink-soft">
+  <div class="rise rise-delay-1">
+    <section aria-labelledby="ocr-uploader-title" class="card p-5 sm:p-7">
+      <p class="eyebrow">{t.ocr.uploader.eyebrow}</p>
+      <h2 id="ocr-uploader-title" class="mt-2 text-2xl sm:text-3xl">{t.ocr.uploader.title}</h2>
+      <div class="mt-5">
+        <OcrApp client:load lang={lang} />
+      </div>
+      <noscript>
+        <p class="mt-4 rounded-xl bg-danger-soft p-3 text-sm leading-6 text-danger">
+          {t.ocr.uploader.noscript}
+        </p>
+      </noscript>
+      <p class="mt-4 text-center text-xs text-muted">{t.ocr.uploader.maxLabel}</p>
+    </section>
+  </div>
+</section>
+
+<SpecStrip title={t.ocr.specs.title} items={t.ocr.specs.items} />
+
+<section aria-labelledby="ocr-how-title" class="shell py-20 lg:py-28">
+  <h2 id="ocr-how-title">{t.ocr.how.title}</h2>
+  <ol class="mt-14 grid gap-12 md:grid-cols-3 md:gap-8">
+    {
+      t.ocr.how.steps.map((step, index) => (
+        <li class="border-t border-line pt-6">
+          <p class="font-display text-4xl leading-none text-accent-deep" aria-hidden="true">
+            {index + 1}
+          </p>
+          <h3 class="mt-4 text-lg">{step.title}</h3>
+          <p class="mt-2 text-base leading-7 text-ink-soft">{step.body}</p>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<section aria-labelledby="ocr-where-title" class="border-t border-line">
+  <div class="shell grid gap-6 py-16 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-20">
+    <h2 id="ocr-where-title" class="text-3xl sm:text-4xl">{t.ocr.where.title}</h2>
+    <p class="max-w-2xl text-lg leading-8 text-ink-soft">{t.ocr.where.body}</p>
+  </div>
+</section>
+
+<section aria-labelledby="ocr-sample-title" class="border-t border-line">
+  <div class="shell grid gap-12 py-20 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-28">
+    <div class="min-w-0">
+      <h2 id="ocr-sample-title">{t.ocr.sample.title}</h2>
+      <figure class="mt-8">
+        <pre class="md-sample" tabindex="0"><code>{t.examples.ocr.markdown}</code></pre>
+        <figcaption class="mt-3 max-w-md text-sm leading-6 text-muted">{t.ocr.sample.caption}</figcaption>
+      </figure>
+    </div>
+    <ul class="space-y-3 self-start text-base text-ink-soft lg:pt-16">
       {
-        t.ocr.hero.points.map((point) => (
-          <li class="inline-flex items-center gap-2">
-            <svg aria-hidden="true" viewBox="0 0 20 20" class="h-4 w-4 text-accent" fill="none">
-              <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5" />
-              <path
-                d="M6.2 10.2l2.4 2.4 5.2-5.4"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            {point}
+        t.examples.ocr.outputs.map((output) => (
+          <li class="flex items-center gap-3 border-t border-line pt-3 font-medium">
+            <span class="status-dot" aria-hidden="true"></span>
+            {output}
           </li>
         ))
       }
     </ul>
+  </div>
+</section>
 
-    <p class="mt-8 text-sm text-muted">{t.ocr.hero.note}</p>
-  </section>
-
-  <div class="rise rise-delay-1">
-    <div class="card p-5 sm:p-6">
-      <p class="eyebrow">{t.ocr.uploader.eyebrow}</p>
-      <h2 class="mt-2 text-xl font-bold tracking-[-0.03em]">{t.ocr.uploader.title}</h2>
-      <div class="mt-5">
-        <OcrApp client:load lang={lang} />
-      </div>
-      <p class="mt-4 text-center text-xs text-muted">{t.ocr.uploader.maxLabel}</p>
+<section aria-labelledby="ocr-faq-title" class="border-t border-line">
+  <div class="shell grid gap-10 py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-28">
+    <h2 id="ocr-faq-title">{t.ocr.faq.title}</h2>
+    <div class="faq">
+      {
+        t.ocr.faq.items.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p class="faq-answer">{item.a}</p>
+          </details>
+        ))
+      }
     </div>
   </div>
-</div>
+</section>
