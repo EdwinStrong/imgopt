@@ -80,7 +80,7 @@ variable "rate_limit_enabled" {
 
 variable "rate_limit_requests" {
   type    = number
-  default = 10
+  default = 30
 }
 
 variable "rate_limit_period_seconds" {
