@@ -245,8 +245,12 @@ resource "aws_cloudfront_distribution" "this" {
     minimum_protocol_version = "TLSv1.2_2021"
   }
 
+  # Custom error responses are distribution-wide, so a 403 mapping would also
+  # rewrite the API's job_token_invalid problem+json into this page. The S3
+  # ListBucket grants above make missing objects return 404 instead of 403,
+  # leaving API 403 responses untouched.
   custom_error_response {
-    error_code            = 403
+    error_code            = 404
     response_code         = 404
     response_page_path    = "/404.html"
     error_caching_min_ttl = 10
@@ -288,6 +292,26 @@ data "aws_iam_policy_document" "site" {
       values   = [aws_cloudfront_distribution.this.arn]
     }
   }
+
+  # Missing keys must come back as 404 so the distribution's 404 error page
+  # handles them; without ListBucket S3 answers 403 and that response would
+  # pass through to the viewer.
+  statement {
+    sid       = "CloudFrontList"
+    actions   = ["s3:ListBucket"]
+    resources = [var.site_bucket_arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.this.arn]
+    }
+  }
 }
 
 data "aws_iam_policy_document" "outputs" {
@@ -313,6 +337,25 @@ data "aws_iam_policy_document" "outputs" {
     sid       = "CloudFrontRead"
     actions   = ["s3:GetObject"]
     resources = ["${var.outputs_bucket_arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.this.arn]
+    }
+  }
+
+  # Same reason as the site policy: a missing signed file must stay a 404
+  # instead of surfacing an S3 403.
+  statement {
+    sid       = "CloudFrontList"
+    actions   = ["s3:ListBucket"]
+    resources = [var.outputs_bucket_arn]
 
     principals {
       type        = "Service"
