@@ -41,6 +41,8 @@ terraform fmt -check -recursive
 - Keep `domain/` and `application/` free of FastAPI, boto3 and httpx.
 - Update `packages/contracts` when changing a status, stage, variant or limit,
   and regenerate OpenAPI.
+- Update `ARCHITECTURE.md` when a module boundary, runtime, contract or
+  invariant changes.
 - Add an ADR for a decision that changes the architecture or a public
   trade-off.
 - Never commit `.env`, `.secrets/`, a private key, a token or customer data.
