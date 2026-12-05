@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from imgopt.adapters.inbound.http.app import create_app
 from imgopt.config import Settings
+from imgopt.domain.values import JobId
 from tests.helpers import succeeded_job
 
 pytestmark = pytest.mark.component
@@ -34,6 +35,13 @@ def _upload(client: TestClient, **overrides: object):
             "CF-Turnstile-Response": "test-token",
             "x-amz-content-sha256": "a" * 64,
         },
+    )
+
+
+def _token(client: TestClient, job_id: JobId, expires_at: datetime) -> str:
+    return client.app.state.container.job_tokens.issue(
+        job_id=job_id,
+        expires_at=expires_at,
     )
 
 
@@ -88,7 +96,10 @@ def test_create_upload_and_read_job(client: TestClient) -> None:
     assert body["upload"]["url"].endswith(f"/api/v1/dev/uploads/{body['jobId']}")
     assert body["expiresAt"].endswith("Z")
 
-    job = client.get(f"/api/v1/jobs/{body['jobId']}")
+    job = client.get(
+        f"/api/v1/jobs/{body['jobId']}",
+        headers={"X-Imgopt-Job-Token": body["accessToken"]},
+    )
     assert job.status_code == 200
     assert job.json()["source"]["filename"] == "foto.jpg"
     assert job.json()["progress"] == 0
@@ -98,7 +109,11 @@ def test_create_upload_and_read_job(client: TestClient) -> None:
 def test_upload_sanitizes_filename(client: TestClient) -> None:
     response = _upload(client, filename="../../etc/passwd.jpg")
     assert response.status_code == 201
-    job = client.get(f"/api/v1/jobs/{response.json()['jobId']}").json()
+    body = response.json()
+    job = client.get(
+        f"/api/v1/jobs/{body['jobId']}",
+        headers={"X-Imgopt-Job-Token": body["accessToken"]},
+    ).json()
     assert job["source"]["filename"] == "passwd.jpg"
 
 
@@ -148,16 +163,35 @@ def test_rate_limit_returns_429(settings: Settings) -> None:
     assert response.json()["code"] == "rate_limited"
 
 
-def test_unknown_or_malformed_job_returns_410(client: TestClient) -> None:
-    for job_id in ("not-a-uuid", "7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11"):
-        response = client.get(f"/api/v1/jobs/{job_id}")
-        assert response.status_code == 410
-        assert response.json()["code"] == "job_not_found"
+def test_malformed_job_id_returns_410_without_a_token(client: TestClient) -> None:
+    response = client.get("/api/v1/jobs/not-a-uuid")
+    assert response.status_code == 410
+    assert response.json()["code"] == "job_not_found"
+
+
+def test_valid_job_id_without_a_token_is_forbidden(client: TestClient) -> None:
+    response = client.get("/api/v1/jobs/7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11")
+    assert response.status_code == 403
+    assert response.json()["code"] == "job_token_invalid"
+
+
+def test_unknown_job_with_a_token_returns_410(client: TestClient) -> None:
+    job_id = JobId.parse("7f1c0f7e-6a1e-4f0e-9f4e-2a1d6c3b8e11")
+    token = _token(client, job_id, client.app.state.container.clock.now() + timedelta(hours=1))
+    response = client.get(
+        f"/api/v1/jobs/{job_id}",
+        headers={"X-Imgopt-Job-Token": token},
+    )
+    assert response.status_code == 410
+    assert response.json()["code"] == "job_not_found"
 
 
 def test_download_before_ready_returns_409(client: TestClient) -> None:
-    job_id = _upload(client).json()["jobId"]
-    response = client.get(f"/api/v1/jobs/{job_id}/download/avif")
+    created = _upload(client).json()
+    response = client.get(
+        f"/api/v1/jobs/{created['jobId']}/download/avif",
+        headers={"X-Imgopt-Job-Token": created["accessToken"]},
+    )
     assert response.status_code == 409
     assert response.json()["code"] == "job_not_ready"
 
@@ -167,7 +201,11 @@ def test_download_succeeded_job(client: TestClient, app) -> None:
     # relative to the real clock instead of a hard-coded date.
     job = succeeded_job(now=datetime.now(UTC))
     app.state.container.jobs.add(job)
-    response = client.get(f"/api/v1/jobs/{job.id}/download/avif")
+    token = _token(client, job.id, job.expires_at)
+    response = client.get(
+        f"/api/v1/jobs/{job.id}/download/avif",
+        headers={"X-Imgopt-Job-Token": token},
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["filename"] == "foto-avif.avif"
@@ -184,7 +222,10 @@ def test_local_upload_flow(client: TestClient, app, settings: Settings) -> None:
     )
     assert response.status_code == 204
 
-    job = client.get(f"/api/v1/jobs/{created['jobId']}")
+    job = client.get(
+        f"/api/v1/jobs/{created['jobId']}",
+        headers={"X-Imgopt-Job-Token": created["accessToken"]},
+    )
     assert job.status_code == 200
     assert job.json()["status"] == "processing"
     stored = Path(settings.local_storage_dir) / "uploads" / created["jobId"] / "original"

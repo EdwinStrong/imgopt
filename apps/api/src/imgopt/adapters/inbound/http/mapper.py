@@ -71,9 +71,12 @@ def to_job_schema(job: Job) -> JobSchema:
     )
 
 
-def to_create_upload_response(result: CreateUploadResult) -> CreateUploadResponse:
+def to_create_upload_response(
+    result: CreateUploadResult, *, access_token: str
+) -> CreateUploadResponse:
     return CreateUploadResponse(
         job_id=str(result.job.id),
+        access_token=access_token,
         status=result.job.status,
         expires_at=result.job.expires_at,
         upload=UploadTicketSchema(
@@ -145,9 +148,12 @@ def to_ocr_job_schema(job: OcrJob) -> OcrJobSchema:
     )
 
 
-def to_create_ocr_upload_response(result: CreateOcrUploadResult) -> OcrCreateUploadResponse:
+def to_create_ocr_upload_response(
+    result: CreateOcrUploadResult, *, access_token: str
+) -> OcrCreateUploadResponse:
     return OcrCreateUploadResponse(
         job_id=str(result.job.id),
+        access_token=access_token,
         status=result.job.status,
         expires_at=result.job.expires_at,
         upload=UploadTicketSchema(

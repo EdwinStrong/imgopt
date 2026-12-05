@@ -38,6 +38,7 @@ class UploadTicketSchema(APIModel):
 
 class CreateUploadResponse(APIModel):
     job_id: str
+    access_token: str
     status: JobStatus
     expires_at: datetime
     upload: UploadTicketSchema
@@ -159,6 +160,7 @@ class OcrTextResponse(APIModel):
 
 class OcrCreateUploadResponse(APIModel):
     job_id: str
+    access_token: str
     status: OcrJobStatus
     expires_at: datetime
     upload: UploadTicketSchema

@@ -5,7 +5,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, File, Header, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Header, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
 from imgopt.adapters.inbound.http.dependencies import ContainerDep
@@ -83,6 +83,26 @@ def client_ip(request: Request, settings: Settings) -> str | None:
         raise InvalidClientIp("The client address is invalid.") from exc
 
 
+def job_access(
+    job_id: str,
+    container: ContainerDep,
+    job_token: Annotated[
+        str | None,
+        Header(alias="X-Imgopt-Job-Token"),
+    ] = None,
+) -> None:
+    """Require the token issued when the job was created."""
+
+    container.job_tokens.verify(
+        token=job_token or "",
+        job_id=JobId.parse(job_id),
+        now=container.clock.now(),
+    )
+
+
+JobAccess = Annotated[None, Depends(job_access)]
+
+
 @router.post(
     "/uploads",
     response_model=CreateUploadResponse,
@@ -114,16 +134,19 @@ def create_upload(
             remote_ip=client_ip(request, container.settings),
         )
     )
-    return to_create_upload_response(result)
+    access_token = container.job_tokens.issue(
+        job_id=result.job.id, expires_at=result.job.expires_at
+    )
+    return to_create_upload_response(result, access_token=access_token)
 
 
 @router.get(
     "/jobs/{job_id}",
     response_model=JobSchema,
     summary="Read job status",
-    responses={410: _PROBLEM},
+    responses={403: _PROBLEM, 410: _PROBLEM},
 )
-def get_job(job_id: str, container: ContainerDep) -> JobSchema:
+def get_job(job_id: str, container: ContainerDep, _: JobAccess) -> JobSchema:
     job = container.get_job.handle(GetJobQuery(job_id=JobId.parse(job_id)))
     return to_job_schema(job)
 
@@ -132,12 +155,13 @@ def get_job(job_id: str, container: ContainerDep) -> JobSchema:
     "/jobs/{job_id}/download/{variant}",
     response_model=DownloadResponse,
     summary="Sign a short-lived download URL",
-    responses={409: _PROBLEM, 410: _PROBLEM},
+    responses={403: _PROBLEM, 409: _PROBLEM, 410: _PROBLEM},
 )
 def request_download(
     job_id: str,
     variant: str,
     container: ContainerDep,
+    _: JobAccess,
 ) -> DownloadResponse:
     ticket = container.request_download.handle(
         RequestDownloadQuery(job_id=JobId.parse(job_id), variant=variant)
@@ -175,16 +199,19 @@ def create_ocr_upload(
             remote_ip=client_ip(request, container.settings),
         )
     )
-    return to_create_ocr_upload_response(result)
+    access_token = container.job_tokens.issue(
+        job_id=result.job.id, expires_at=result.job.expires_at
+    )
+    return to_create_ocr_upload_response(result, access_token=access_token)
 
 
 @router.get(
     "/ocr/jobs/{job_id}",
     response_model=OcrJobSchema,
     summary="Read OCR job status",
-    responses={410: _PROBLEM},
+    responses={403: _PROBLEM, 410: _PROBLEM},
 )
-def get_ocr_job(job_id: str, container: ContainerDep) -> OcrJobSchema:
+def get_ocr_job(job_id: str, container: ContainerDep, _: JobAccess) -> OcrJobSchema:
     job = container.get_ocr_job.handle(GetOcrJobQuery(job_id=JobId.parse(job_id)))
     return to_ocr_job_schema(job)
 
@@ -193,12 +220,13 @@ def get_ocr_job(job_id: str, container: ContainerDep) -> OcrJobSchema:
     "/ocr/jobs/{job_id}/download/{artifact}",
     response_model=DownloadResponse,
     summary="Sign a short-lived OCR artifact URL",
-    responses={409: _PROBLEM, 410: _PROBLEM},
+    responses={403: _PROBLEM, 409: _PROBLEM, 410: _PROBLEM},
 )
 def request_ocr_download(
     job_id: str,
     artifact: str,
     container: ContainerDep,
+    _: JobAccess,
 ) -> DownloadResponse:
     ticket = container.request_ocr_download.handle(
         RequestOcrDownloadQuery(job_id=JobId.parse(job_id), artifact=artifact)
@@ -210,9 +238,9 @@ def request_ocr_download(
     "/ocr/jobs/{job_id}/text",
     response_model=OcrTextResponse,
     summary="Read the extracted OCR text",
-    responses={409: _PROBLEM, 410: _PROBLEM},
+    responses={403: _PROBLEM, 409: _PROBLEM, 410: _PROBLEM},
 )
-def get_ocr_text(job_id: str, container: ContainerDep) -> OcrTextResponse:
+def get_ocr_text(job_id: str, container: ContainerDep, _: JobAccess) -> OcrTextResponse:
     text = container.get_ocr_text.handle(GetOcrTextQuery(job_id=JobId.parse(job_id)))
     return to_ocr_text_response(text)
 
