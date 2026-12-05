@@ -135,8 +135,14 @@ terraform apply -replace="module.dns.random_password.origin_secret"
 
 Terraform updates SSM, the Cloudflare rule and the CloudFront Function, but the
 API caches SSM values per execution environment. Force a cold start afterwards
-(for example by redeploying the API or updating the Lambda description) or old
-instances will keep rejecting the new header until they are recycled.
+or old instances will keep rejecting the new header until they are recycled:
+
+```powershell
+aws lambda update-function-configuration `
+  --function-name imgopt-api-dev `
+  --region us-east-1 `
+  --description "origin secret rotation 2026-12-05"
+```
 
 ## State and secrets
 
