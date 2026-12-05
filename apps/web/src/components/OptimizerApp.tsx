@@ -81,6 +81,7 @@ export default function OptimizerApp({ lang }: Props) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [turnstileError, setTurnstileError] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -130,6 +131,7 @@ export default function OptimizerApp({ lang }: Props) {
     } else if (state.phase === "failed") {
       clearJobSession(JOB_KEY);
       sessionRef.current = null;
+      setAccessToken(null);
     }
   }, [state.phase]);
 
@@ -201,6 +203,7 @@ export default function OptimizerApp({ lang }: Props) {
       } catch (error) {
         if (isAbort(error)) return;
         sessionRef.current = null;
+        setAccessToken(null);
         clearJobSession(JOB_KEY);
         if (error instanceof JobGoneError) {
           dispatch({ type: "job_gone", message: t.uploader.errors.expired });
@@ -222,6 +225,7 @@ export default function OptimizerApp({ lang }: Props) {
       return;
     }
     sessionRef.current = session;
+    setAccessToken(session.accessToken);
     dispatch({ type: "resume", jobId: session.jobId });
     void startPolling(session);
     return () => controllerRef.current?.abort();
@@ -253,6 +257,7 @@ export default function OptimizerApp({ lang }: Props) {
   function clearFile() {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    setAccessToken(null);
     if (inputRef.current) inputRef.current.value = "";
     dispatch({ type: "reset" });
   }
@@ -313,6 +318,7 @@ export default function OptimizerApp({ lang }: Props) {
       dispatch({ type: "ticket_received", jobId: data.jobId });
       storeJobSession(JOB_KEY, session);
       sessionRef.current = session;
+      setAccessToken(session.accessToken);
 
       await uploadWithProgress({
         url: data.upload.url,
@@ -360,6 +366,7 @@ export default function OptimizerApp({ lang }: Props) {
     controllerRef.current?.abort();
     controllerRef.current = null;
     sessionRef.current = null;
+    setAccessToken(null);
     resetWidget();
     clearJobSession(JOB_KEY);
     dispatch({ type: "reset" });
@@ -388,6 +395,8 @@ export default function OptimizerApp({ lang }: Props) {
           t={t}
           lang={lang}
           job={state.job}
+          beforeUrl={state.previewUrl}
+          accessToken={accessToken}
           downloading={downloading}
           onDownload={handleDownload}
           onReset={reset}

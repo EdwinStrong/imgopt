@@ -13,7 +13,7 @@ import { getDictionary, type Lang } from "../i18n";
 import type { Dictionary } from "../i18n/es";
 import { api, ApiProblemError } from "../lib/api";
 import type { components } from "../lib/api-types";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatConfidence } from "../lib/format";
 import {
   clearJobSession,
   hasStoredJobSession,
@@ -506,7 +506,7 @@ export default function OcrApp({ lang }: Props) {
                         <span className="sr-only">{t.ocr.results.confidenceNotApplicable}</span>
                       </>
                     ) : (
-                      `${Math.round(confidence * 100)}%`
+                      formatConfidence(confidence)
                     )}
                   </dd>
                 </div>
