@@ -22,7 +22,7 @@ const rest = localized?.[2] ?? "/";
 const alternates = localized
   ? { es: new URL(`/es${rest}`, site), en: new URL(`/en${rest}`, site) }
   : null;
-const socialImage = new URL(lang === "es" ? "/og/imgopt-es.jpg" : "/og/imgopt-en.jpg", site);
+const socialImage = new URL(lang === "es" ? "/og/imgopt-es.webp" : "/og/imgopt-en.webp", site);
 const otherLocale = lang === "es" ? "en_US" : "es_ES";
 ---
 
