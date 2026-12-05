@@ -36,3 +36,27 @@ test("uploads a PNG and downloads a signed variant", async ({ page }) => {
   expect(filePath).toBeTruthy();
   expect(fs.statSync(filePath as string).size).toBeGreaterThan(0);
 });
+
+test("compares the original and the optimized image", async ({ page }) => {
+  const configLoaded = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/config"),
+  );
+  await page.goto("/es/optimize/");
+  await configLoaded;
+
+  await page.setInputFiles("#image-file", fixture);
+  const submit = page.locator('form button[type="submit"]');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+
+  const results = page.locator('section[aria-labelledby="results-title"]');
+  await expect(results).toBeVisible({ timeout: 180_000 });
+
+  const compare = results.locator(".compare");
+  await expect(compare).toBeVisible({ timeout: 30_000 });
+
+  const slider = compare.getByRole("slider");
+  await expect(slider).toHaveValue("50");
+  await slider.fill("25");
+  await expect(slider).toHaveValue("25");
+});
