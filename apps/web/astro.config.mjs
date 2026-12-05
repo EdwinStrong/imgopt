@@ -105,7 +105,12 @@ export default defineConfig({
     csp: {
       directives: cspDirectives,
       scriptDirective: {
-        resources: ["'self'", "https://challenges.cloudflare.com"],
+        // Cloudflare injects its Web Analytics beacon on proxied HTML.
+        resources: [
+          "'self'",
+          "https://challenges.cloudflare.com",
+          "https://static.cloudflareinsights.com",
+        ],
       },
     },
   },

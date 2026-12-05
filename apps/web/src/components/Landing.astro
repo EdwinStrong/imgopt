@@ -14,16 +14,16 @@ const optimizeHref = `/${lang}/optimize/`;
 const ocrHref = `/${lang}/ocr/`;
 ---
 
-<section class="shell pb-16 pt-12 lg:pt-20">
-  <div class="max-w-3xl rise">
+<section class="shell pb-16 pt-12 lg:pt-8">
+  <div class="tool-hero max-w-4xl rise">
     <p class="eyebrow">{t.hero.optimizeTab}</p>
     <h1 id="hero-title" class="mt-4">
       {t.optimize.hero.titleBefore}
       {" "}
       <em class="marker">{t.optimize.hero.titleAccent}</em>
     </h1>
-    <p class="mt-7 max-w-2xl text-lg leading-8 text-ink-soft text-pretty">{t.optimize.hero.subtitle}</p>
-    <nav aria-label={t.hero.toolsLabel} class="mt-9">
+    <p class="mt-5 max-w-4xl text-lg leading-8 text-ink-soft text-pretty">{t.optimize.hero.subtitle}</p>
+    <nav aria-label={t.hero.toolsLabel} class="mt-6">
       <ul class="flex flex-wrap gap-3">
         <li><a href={optimizeHref} class="seg" aria-current="page">{t.hero.optimizeTab}</a></li>
         <li><a href={ocrHref} class="seg">{t.hero.ocrTab}</a></li>
@@ -31,7 +31,7 @@ const ocrHref = `/${lang}/ocr/`;
     </nav>
   </div>
 
-  <div class="mt-10 rise rise-delay-1">
+  <div class="mt-6 rise rise-delay-1">
     <Uploader lang={lang} />
   </div>
 </section>
