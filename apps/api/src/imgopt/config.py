@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     turnstile_hostname: str | None = None
     turnstile_action: str = "imgopt-upload"
     origin_secret_param: str | None = None
+    job_token_secret_param: str | None = None
     s3_public_endpoint: str | None = None
     captcha_mode: Literal["turnstile", "fake"] = Field(
         default="turnstile",

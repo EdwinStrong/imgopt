@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+from secrets import token_bytes
 
 from imgopt.adapters.outbound.aws.cloudfront_signer import CloudFrontSignedUrls
 from imgopt.adapters.outbound.aws.dynamodb_jobs import DynamoJobRepository
@@ -36,6 +37,7 @@ from imgopt.application.request_download.handler import RequestDownloadHandler
 from imgopt.application.request_ocr_download.handler import RequestOcrDownloadHandler
 from imgopt.config import Settings
 from imgopt.domain.job_repository import JobRepository
+from imgopt.domain.job_token import JobTokenCodec
 from imgopt.domain.ocr import OcrLimits
 from imgopt.domain.ocr_repository import OcrJobRepository
 from imgopt.domain.values import ImageLimits
@@ -58,6 +60,7 @@ class Container:
     request_ocr_download: RequestOcrDownloadHandler
     get_ocr_text: GetOcrTextHandler
     artifacts: ArtifactReader
+    job_tokens: JobTokenCodec
     local_storage: LocalObjectStorage | None = None
     origin_secret: str | None = None
 
@@ -173,6 +176,17 @@ def build_container(settings: Settings) -> Container:
             endpoint_url=settings.aws_endpoint_url,
         )
 
+    if settings.app_profile == "local" or settings.aws_endpoint_url is not None:
+        job_token_key = token_bytes(32)
+    else:
+        if not settings.job_token_secret_param:
+            raise ValueError("IMGOPT_JOB_TOKEN_SECRET_PARAM is required in the aws profile.")
+        job_token_secret = secrets.get(settings.job_token_secret_param)
+        if not job_token_secret:
+            raise ValueError("The job token secret parameter must not be empty.")
+        job_token_key = job_token_secret.encode()
+    job_tokens = JobTokenCodec(secret=job_token_key)
+
     create_upload = CreateUploadHandler(
         jobs=jobs,
         storage=storage,
@@ -227,6 +241,7 @@ def build_container(settings: Settings) -> Container:
         request_ocr_download=request_ocr_download,
         get_ocr_text=get_ocr_text,
         artifacts=artifacts,
+        job_tokens=job_tokens,
         local_storage=local_storage,
         origin_secret=origin_secret,
     )
