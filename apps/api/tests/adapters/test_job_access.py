@@ -85,6 +85,19 @@ def test_reads_are_limited_per_job(settings: Settings) -> None:
     assert response.json()["code"] == "rate_limited"
 
 
+def test_read_limit_subject_is_the_canonical_job_id(settings: Settings) -> None:
+    limited = settings.model_copy(update={"read_rate_limit_per_hour": 1})
+    with TestClient(create_app(limited)) as client:
+        created = _create(client)
+        headers = {"X-Imgopt-Job-Token": created["accessToken"]}
+        first = client.get(f"/api/v1/jobs/{created['jobId']}", headers=headers)
+        # The uppercase spelling shares the counter only if the subject is canonicalized.
+        second = client.get(f"/api/v1/jobs/{created['jobId'].upper()}", headers=headers)
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert second.json()["code"] == "rate_limited"
+
+
 def test_expired_token_is_forbidden(client: TestClient) -> None:
     from datetime import timedelta
 
