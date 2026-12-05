@@ -1,7 +1,8 @@
 # Security policy
 
-imgopt is a no-account image optimizer and OCR tool. The job UUID is the only
-credential for a job, and files are deleted within 72 hours.
+imgopt is a no-account image optimizer and OCR tool. The access token returned
+when a job is created is the only credential for reading it, and files are
+deleted within 72 hours.
 
 ## Reporting
 
@@ -16,11 +17,15 @@ reproduction. You will get an acknowledgement within 72 hours.
   the original is never served. OCR uploads use the same policy and only expose
   the derived Markdown/JSON.
 - The OCR copy panel reads `document.md` through the API; the route validates the
-  job UUID and returns `410` for expired or missing artifacts. Downloads use the
-  same 10-minute signed URLs.
+  access token bound to the job and returns `410` for expired or missing
+  artifacts. Downloads use the same 10-minute signed URLs.
+- Job reads require an HMAC access token bound to the job id and expiry; the UUID
+  alone is not a credential. Missing or invalid tokens return `403`
+  `job_token_invalid`.
 - Turnstile is verified server-side, fails closed, and has a 3 s timeout.
-- The API never returns a 403/404 for a business error (CloudFront maps 403 to
-  the static 404 page).
+- CloudFront maps only `404` to the static page, so API `problem+json` responses
+  (including `403 job_token_invalid`) pass through unchanged. Business errors
+  avoid `404` for that reason.
 - Signed downloads expire in 10 minutes and are not cached.
 - Secrets live in SSM; CloudFront's private key never enters Terraform state.
 - Logs contain request id, route, status, duration and job id only. They never

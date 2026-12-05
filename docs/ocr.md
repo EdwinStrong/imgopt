@@ -461,8 +461,13 @@ receives, then fail it. The Lambda timeout is 900 s and SQS visibility is 960 s.
 | `GET /api/v1/ocr/jobs/{job_id}/download/markdown` | Signed Markdown URL |
 | `GET /api/v1/ocr/config` | Public limits and model preset |
 
-The text route returns `{"text": "..."}`. It returns `409` until the job has
-succeeded and `410` when the job expired or the Markdown artifact is missing.
+Every job route requires the `X-Imgopt-Job-Token` returned at creation;
+`ocr/config` is public.
+
+The text route returns `{"text": "..."}`. It returns `403` with
+`job_token_invalid` when the `X-Imgopt-Job-Token` header is missing or invalid,
+`409` until the job has succeeded, and `410` when the job expired or the
+Markdown artifact is missing.
 The API reads the artifact with `s3:GetObject` on `outputs/ocr/*`; it never runs
 OCR in-process.
 
