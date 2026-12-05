@@ -36,8 +36,9 @@ reads the Markdown through `OcrArtifactReader`; it never runs OCR in-process.
 
 Two rules make the diagram true:
 
-- `domain/` and `application/` cannot import `fastapi`, `boto3` or `botocore`.
-  `import-linter` enforces it in CI.
+- `domain/` and `application/` cannot import `fastapi`, `starlette`, `uvicorn`,
+  `boto3`, `botocore`, `httpx` or `aws_lambda_powertools`. `import-linter`
+  enforces it in CI.
 - `bootstrap.py` is the only place that chooses concrete adapters. Tests inject
   fakes through the same ports.
 
@@ -46,8 +47,8 @@ Two rules make the diagram true:
 ```text
 apps/api/
   main.py
-  bootstrap.py
   src/imgopt/
+    bootstrap.py
     domain/
       job.py
       ocr.py

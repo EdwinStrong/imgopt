@@ -28,8 +28,8 @@ reproduction. You will get an acknowledgement within 72 hours.
   avoid `404` for that reason.
 - Signed downloads expire in 10 minutes and are not cached.
 - Secrets live in SSM; CloudFront's private key never enters Terraform state.
-- Logs contain request id, route, status, duration and job id only. They never
-  contain tokens, IPs, filenames or bodies.
+- Logs contain request id, route template, status and duration only. They never
+  contain tokens, IPs, filenames, job ids or bodies.
 - Runtime IAM roles are scoped to the project's tables, buckets, queues and SSM
   path. The OCR role reads `ocr/uploads/*`, writes `outputs/ocr/*` and cannot
   read image variants. The GitHub deploy roles are account-level because
