@@ -33,6 +33,30 @@ export const en: Dictionary = {
     optimizeTab: "Optimize images",
     ocrTab: "Extract text",
   },
+  home: {
+    eyebrow: "Tools",
+    optimize: {
+      title: "Lighter images.",
+      body: "Turn photos into JPEG, AVIF and a thumbnail for the web. Up to 25 MB and 40 MP.",
+      cta: "Open optimizer",
+    },
+    ocr: {
+      title: "Your documents, as text.",
+      body: "Turn PDFs and scans into Markdown and JSON, with the text ready to copy.",
+      cta: "Open OCR",
+    },
+  },
+  optimize: {
+    metaTitle: "Optimize images — imgopt",
+    metaDescription:
+      "Turn photos into JPEG, AVIF and a thumbnail for the web. No account, no watermark and no contact details.",
+    hero: {
+      titleBefore: "Lighter",
+      titleAccent: "images.",
+      subtitle:
+        "Turn photos into JPEG, AVIF and a 480 px thumbnail. No account, no watermark and no contact details.",
+    },
+  },
   specs: {
     title: "Usage limits",
     items: [

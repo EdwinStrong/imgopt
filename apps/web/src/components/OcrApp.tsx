@@ -434,98 +434,110 @@ export default function OcrApp({ lang }: Props) {
           className="card rise p-6 sm:p-7"
         >
           <p className="eyebrow">{t.ocr.results.eyebrow}</p>
-          <h2 id="ocr-results-title" className="mt-3 text-3xl">
-            {t.ocr.results.title}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted">{t.ocr.results.subtitle}</p>
 
-          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-xl border border-line bg-surface px-4 py-3">
-              <dt className="text-xs text-muted">{t.ocr.results.pagesLabel}</dt>
-              <dd className="mt-1 text-lg font-semibold">
-                {artifactForMetrics?.pages ?? job.artifacts[0]?.pages ?? 0}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-line bg-surface px-4 py-3">
-              <dt className="text-xs text-muted">{t.ocr.results.confidenceLabel}</dt>
-              <dd className="mt-1 text-lg font-semibold">
-                {confidence === null ? (
-                  <>
-                    <span aria-hidden="true">—</span>
-                    <span className="sr-only">{t.ocr.results.confidenceNotApplicable}</span>
-                  </>
+          <div className="mt-3 grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="min-w-0">
+              <h2 id="ocr-results-title" className="text-3xl">
+                {t.ocr.results.title}
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+                {t.ocr.results.subtitle}
+              </p>
+
+              <div className="mt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 id="ocr-text-title" className="text-sm font-semibold text-ink">
+                    {t.ocr.results.textTitle}
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn btn-secondary !min-h-9 !px-3 !py-1.5 !text-xs"
+                    onClick={() => void copyText()}
+                    disabled={text === null}
+                  >
+                    {copied ? t.ocr.results.copied : t.ocr.results.copy}
+                  </button>
+                </div>
+                <p className="sr-only" role="status">
+                  {copied ? t.ocr.results.copied : ""}
+                </p>
+                {textError ? (
+                  <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm leading-6 text-danger">
+                    {t.ocr.results.textError}
+                  </p>
+                ) : text === null ? (
+                  <p
+                    className="mt-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"
+                    role="status"
+                  >
+                    {t.ocr.results.textLoading}
+                  </p>
                 ) : (
-                  `${Math.round(confidence * 100)}%`
+                  <pre
+                    className="md-sample mt-3 max-h-[28rem] min-h-64 overflow-y-auto"
+                    tabIndex={0}
+                  >
+                    {text}
+                  </pre>
                 )}
-              </dd>
+              </div>
             </div>
-          </dl>
 
-          <div className="mt-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 id="ocr-text-title" className="text-sm font-semibold text-ink">
-                {t.ocr.results.textTitle}
-              </h3>
-              <button
-                type="button"
-                className="btn btn-secondary !min-h-9 !px-3 !py-1.5 !text-xs"
-                onClick={() => void copyText()}
-                disabled={text === null}
-              >
-                {copied ? t.ocr.results.copied : t.ocr.results.copy}
+            <aside className="flex flex-col gap-4">
+              <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-1">
+                <div className="rounded-xl border border-line bg-surface px-4 py-3">
+                  <dt className="text-xs text-muted">{t.ocr.results.pagesLabel}</dt>
+                  <dd className="mt-1 text-lg font-semibold">
+                    {artifactForMetrics?.pages ?? job.artifacts[0]?.pages ?? 0}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-line bg-surface px-4 py-3">
+                  <dt className="text-xs text-muted">{t.ocr.results.confidenceLabel}</dt>
+                  <dd className="mt-1 text-lg font-semibold">
+                    {confidence === null ? (
+                      <>
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">{t.ocr.results.confidenceNotApplicable}</span>
+                      </>
+                    ) : (
+                      `${Math.round(confidence * 100)}%`
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="grid gap-2">
+                {artifacts.map((artifact) => (
+                  <button
+                    key={artifact.id}
+                    type="button"
+                    className="btn btn-secondary w-full !flex-col !gap-0.5"
+                    onClick={() => void download(artifact)}
+                    disabled={downloading !== null}
+                  >
+                    <span>
+                      {downloading === artifact.id
+                        ? t.ocr.results.downloading
+                        : t.ocr.results.download.replace(
+                            "{{name}}",
+                            artifact.id === "markdown"
+                              ? t.ocr.results.markdown
+                              : t.ocr.results.json,
+                          )}
+                    </span>
+                    <span className="text-xs font-normal text-muted">
+                      {formatBytes(artifact.bytes, lang)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <p className="text-xs leading-5 text-muted">{t.ocr.results.expires}</p>
+              <button type="button" className="btn btn-primary w-full" onClick={reset}>
+                {t.ocr.results.again}
               </button>
-            </div>
-            <p className="sr-only" role="status">
-              {copied ? t.ocr.results.copied : ""}
-            </p>
-            {textError ? (
-              <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm leading-6 text-danger">
-                {t.ocr.results.textError}
-              </p>
-            ) : text === null ? (
-              <p
-                className="mt-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"
-                role="status"
-              >
-                {t.ocr.results.textLoading}
-              </p>
-            ) : (
-              <pre className="md-sample mt-3 max-h-72 overflow-y-auto" tabIndex={0}>
-                {text}
-              </pre>
-            )}
+            </aside>
           </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {artifacts.map((artifact) => (
-              <button
-                key={artifact.id}
-                type="button"
-                className="btn btn-secondary w-full !flex-col !gap-0.5"
-                onClick={() => void download(artifact)}
-                disabled={downloading !== null}
-              >
-                <span>
-                  {downloading === artifact.id
-                    ? t.ocr.results.downloading
-                    : t.ocr.results.download.replace(
-                        "{{name}}",
-                        artifact.id === "markdown"
-                          ? t.ocr.results.markdown
-                          : t.ocr.results.json,
-                      )}
-                </span>
-                <span className="text-xs font-normal text-muted">
-                  {formatBytes(artifact.bytes, lang)}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <p className="mt-4 text-xs text-muted">{t.ocr.results.expires}</p>
-          <button type="button" className="btn btn-primary mt-5 w-full" onClick={reset}>
-            {t.ocr.results.again}
-          </button>
         </section>
       ) : phase === "failed" ? (
         <section className="rounded-2xl border border-danger/25 bg-danger-soft p-5">

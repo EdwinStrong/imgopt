@@ -1,24 +1,25 @@
-# Local OCR pipeline
+# OCR pipeline
 
 Status: **core, CLI, OCR Lambda, API, browser UI and the full Floci flow
 re-verified locally with five workers; architecture A passes the local
 performance gate at 8,846 MB / 5 vCPU (67.7 s p50, 68.2 s p95, identical text,
-45.1% RSS). The 7,077 MB tier is 4 vCPU and misses the gate (82.4 s). Dev
-Terraform is written and planned (12 add, 5 change, 0 destroy); artifact
-rebuild, production rollout, licensing review and the AWS gate pending.**
-Date: 2026-12-04
+45.1% RSS). The 7,077 MB tier is 4 vCPU and misses the gate (82.4 s). The stack
+is deployed to dev with the extracted-text endpoint and copy panel. Production
+rollout, licensing review and the AWS performance gate are still pending.**
+Date: 2026-12-05
 
 ## Scope
 
-The OCR feature is local-first: the same Rust core runs in the CLI, in tests,
-and in a Lambda. No external OCR provider is involved.
+The OCR feature runs the same Rust core in the CLI, in tests, in the local stack
+and in the Lambda. No external OCR provider is involved.
 
 - Rust domain types and the public JSON/Markdown schema.
 - PDF routing between the text layer and OCR, page by page.
 - PDF rendering at a bounded 300 DPI through PDFium (`liteparse`).
 - Local PP-OCRv6 recognition through `oar-ocr`.
 - A CLI that processes one PDF, PNG or JPEG end to end.
-- An SQS/S3 Lambda worker, API endpoints and local Floci provisioning.
+- An SQS/S3 Lambda worker, API endpoints (including the extracted-text route),
+  dev Terraform and local Floci provisioning.
 
 The existing image pipeline and image worker are untouched.
 
@@ -394,7 +395,7 @@ overlaps recognition without touching PDFium from two threads. The four-worker
 7,077 MB shape is the cost-first fallback, but at 73.0 s p50 / 74.7 s p95 it
 misses the 70 s gate; it is not a drop-in replacement for the gate.
 
-## Lambda and API (local phase 2)
+## Lambda and API
 
 The OCR feature uses its own queue, Lambda and job table so the image worker
 contract cannot drift. It reuses the existing uploads/outputs buckets, S3
@@ -455,9 +456,15 @@ receives, then fail it. The Lambda timeout is 900 s and SQS visibility is 960 s.
 |---|---|
 | `POST /api/v1/ocr/uploads` | Validate PDF/PNG/JPEG, verify Turnstile, rate limit, create the job and presigned POST |
 | `GET /api/v1/ocr/jobs/{job_id}` | Status, stage, progress, source, artifacts and error |
+| `GET /api/v1/ocr/jobs/{job_id}/text` | Extracted Markdown for the copy panel |
 | `GET /api/v1/ocr/jobs/{job_id}/download/json` | Signed JSON URL |
 | `GET /api/v1/ocr/jobs/{job_id}/download/markdown` | Signed Markdown URL |
 | `GET /api/v1/ocr/config` | Public limits and model preset |
+
+The text route returns `{"text": "..."}`. It returns `409` until the job has
+succeeded and `410` when the job expired or the Markdown artifact is missing.
+The API reads the artifact with `s3:GetObject` on `outputs/ocr/*`; it never runs
+OCR in-process.
 
 The API accepts only `application/pdf`, `image/png` and `image/jpeg`, with the
 same 25 MiB limit. The worker enforces 20 pages and 300 DPI. Download filenames
@@ -497,7 +504,8 @@ Floci, through the real edge/API/S3/SQS path:
 | 21-page PDF | failed with `too_many_pages` |
 | Corrupt PDF | failed with `invalid_pdf` |
 | Signed JSON/Markdown downloads | passed through the local edge |
-| Browser (Playwright, `/es/ocr`) | passed; upload, poll and both downloads |
+| Extracted text endpoint | passed; 5,297 characters, missing job returned 410 |
+| Browser (Playwright, `/es/ocr`) | passed; upload, poll, extracted-text panel and both downloads |
 | Image regression (`upload.spec`, `signed-url.spec`) | passed |
 | Artifact ZIP, small | 87.2 MiB raw / 47.9 MiB ZIP |
 
@@ -532,35 +540,29 @@ confidence 0.9929. The 3-page Quixote job took 23.7-28.5 s across runs and
 confidence 0.9793, matching the pre-change output. All runs downloaded the JSON
 and Markdown artifacts.
 
-### AWS dev Terraform (planned 2026-12-04)
+### Deployed to dev (2026-12-05)
 
-The dev stack now has a Terraform path for OCR. `infra/modules/ocr` creates the
-x86_64 Lambda, its IAM role, event source mapping and log group;
-`infra/modules/jobs` creates the OCR table, queue, DLQ and the second S3
-notification for `ocr/uploads/`, gated by `enable_ocr` (true only in dev);
-`infra/modules/api` adds the OCR table permissions and the `ocr/uploads/*`
-presign scope.
+`enable_ocr = true` only in dev. The dev stack has the `imgopt-ocr-jobs-dev`
+table, queue and DLQ; the `imgopt-ocr-worker-dev` Lambda (x86_64,
+`provided.al2023`, 3,008 MB, 900 s, `OCR_WORKERS=2`, `OCR_THREADS=1`, small
+model, 300 DPI, opt level 3, no reserved concurrency); its IAM role, event source
+mapping, log group and three alarms; the API IAM/env and `ocr/uploads/*` presign
+scope; the second S3 notification; and `s3:GetObject` on `outputs/ocr/*` for the
+text route. The web copy panel and `GET /api/v1/ocr/jobs/{id}/text` are deployed
+too. Prod keeps `enable_ocr = false`.
 
-The reviewed dev plan is **12 to add, 5 to change, 0 to destroy**:
+Deploy run
+[`47543660185`](https://github.com/EdwinStrong/imgopt/actions/runs/47543660185)
+completed the apply and smoke test. The queue visibility timeout is 5,400 s (6x
+the 900 s function timeout) and the DLQ keeps `maxReceiveCount = 3`. The
+execution role is `imgopt-worker-ocr-dev`, inside the deploy policy's
+`imgopt-worker-*` scope.
 
-- New: `imgopt-ocr-jobs-dev` table, `imgopt-ocr-jobs-dev` queue and DLQ,
-  `imgopt-ocr-worker-dev` Lambda (3,008 MB, 900 s, `OCR_WORKERS=2` in dev;
-  the account-level Lambda caps block the 8,846 MB / 5-worker reserved tier),
-  `OCR_THREADS=1`, small/300 DPI/opt 3, no reserved concurrency), role, event
-  source mapping, log group and three alarms.
-- Changed in place: API IAM/env, the `ocr/uploads/` lifecycle rule, the S3
-  notification, and the API/worker code hashes from the local artifacts.
-- The queue visibility timeout is 5,400 s (6x the 900 s function timeout) and
-  the DLQ keeps `maxReceiveCount = 3`.
-- The execution role is `imgopt-worker-ocr-dev`. Keeping the `worker` prefix
-  inside the deploy policy's `imgopt-worker-*` scope lets the role attach the
-  existing `imgopt-deploy-boundary` without widening the CI deploy permissions.
-
-The plan was generated with an empty `build/api.zip` placeholder, matching CI.
-Do not apply it as-is: rebuild `build/api.zip`, `build/worker.zip` and
-`build/ocr.zip` from the integrated branch first. No applyable plan file is
-kept because the artifact hashes are placeholders. `terraform validate` passes
-for dev and prod; prod keeps `enable_ocr = false` until the production rollout.
+The 8,846 MB / 5-worker tier is blocked by the dev account Lambda caps, so the
+deployed function uses 3,008 MB / 2 workers. The AWS gate is still pending: no
+real OCR job has run against AWS yet, so cold start, concurrency and the 20-page
+path are unmeasured there. Production rollout and licensing review are separate
+decisions.
 
 ## Cost envelope and free-tier guardrails
 
@@ -627,10 +629,10 @@ Guardrails:
   AWS gate: <=70 s, identical text, peak RSS <80%, GB-s within +10% of the
   same-session baseline, 10/10 runs without a PDFium crash. The local host is
   the limiting factor for the in-process number.
-- Dev Terraform for the OCR table, queue, role, S3 notification and Lambda is
-  written and planned (12 add, 5 change, 0 destroy). Production rollout and the
-  AWS gate are pending; keep reserved concurrency as a cost cap, the artifact
-  TTL and 7-day log retention.
+- Dev Terraform for the OCR table, queue, role, S3 notification, Lambda and
+  `/text` route is applied. Production rollout and the AWS gate are still
+  pending; keep reserved concurrency as a cost cap, the artifact TTL and 7-day
+  log retention.
 - Merge text layer and OCR output on mixed pages; improve OCR reading order.
 - Verify PP-OCRv6 weight redistribution terms and add third-party notices for
   PDFium, `liteparse`, ONNX Runtime and the models before shipping.

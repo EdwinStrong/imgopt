@@ -31,10 +31,14 @@ flowchart TB
       s3o[("S3 outputs<br/>imgopt-outputs-local")]
       s3s[("S3 site · parity<br/>imgopt-site-local")]
       ddb[("DynamoDB jobs<br/>imgopt-jobs-local")]
+      ddbOcr[("DynamoDB OCR jobs<br/>imgopt-ocr-jobs-local")]
       sqs["SQS jobs<br/>imgopt-jobs-local"]
       dlq["SQS DLQ<br/>imgopt-jobs-dlq-local"]
+      sqsOcr["SQS OCR jobs<br/>imgopt-ocr-jobs-local"]
+      dlqOcr["SQS OCR DLQ<br/>imgopt-ocr-jobs-dlq-local"]
       ssm["SSM parameters<br/>CloudFront key + Turnstile"]
       worker["Lambda worker<br/>Rust · provided.al2023 · x86_64"]
+      ocrWorker["Lambda OCR worker<br/>Rust · provided.al2023 · x86_64"]
     end
   end
 
@@ -43,7 +47,9 @@ flowchart TB
   edge -->|"proxy /api/*"| api
   edge -->|"verify signature, then GET /files/*"| s3o
   api -->|"create/read/update job"| ddb
+  api -->|"create/read/update OCR job"| ddbOcr
   api -->|"generate presigned POST"| s3u
+  api -->|"read OCR Markdown for /text"| s3o
   api -->|"read private key"| ssm
   s3u -->|"ObjectCreated"| sqs
   sqs -->|"event source mapping<br/>batch size 1"| worker
@@ -51,6 +57,12 @@ flowchart TB
   worker -->|"GET original"| s3u
   worker -->|"PUT optimized, AVIF, thumbnail"| s3o
   worker -->|"update status and variants"| ddb
+  s3u -->|"ObjectCreated · ocr/uploads/*"| sqsOcr
+  sqsOcr -->|"event source mapping<br/>batch size 1"| ocrWorker
+  sqsOcr -.->|"redrive after 3 receives"| dlqOcr
+  ocrWorker -->|"GET OCR original"| s3u
+  ocrWorker -->|"PUT document.json / document.md"| s3o
+  ocrWorker -->|"update status and artifacts"| ddbOcr
   provision -.->|"creates/updates resources"| flociApi
   terraform -.->|"alternative creator"| flociApi
   provision -.->|"uploads Astro build"| s3s
@@ -58,8 +70,8 @@ flowchart TB
   classDef real fill:#e8f2ff,stroke:#2563eb,color:#0f172a;
   classDef emulated fill:#fff3e8,stroke:#ea580c,color:#431407;
   classDef tool fill:#f3f4f6,stroke:#6b7280,stroke-dasharray:4 3,color:#111827;
-  class edge,api,worker real;
-  class s3u,s3o,s3s,ddb,sqs,dlq,ssm,flociApi emulated;
+  class edge,api,worker,ocrWorker real;
+  class s3u,s3o,s3s,ddb,ddbOcr,sqs,dlq,sqsOcr,dlqOcr,ssm,flociApi emulated;
   class provision,terraform tool;
 ```
 
@@ -87,6 +99,13 @@ request path.
 7. The API signs a CloudFront-style URL with the local RSA key from SSM. The
    browser requests `/files/...` from the edge; the edge verifies the policy and
    RSA-SHA1 signature, then streams the object from the outputs bucket.
+8. OCR uses the same edge and buckets. `POST /api/v1/ocr/uploads` creates an OCR
+   job and a presigned POST for `ocr/uploads/{id}/original`. The S3 notification
+   drives the OCR queue; `imgopt-ocr-worker-local` writes `document.json` and
+   `document.md` and updates `imgopt-ocr-jobs-local`.
+9. The OCR copy panel calls `GET /api/v1/ocr/jobs/{id}/text`; the API reads the
+   Markdown from the outputs bucket. The Markdown and JSON downloads use the
+   same signed `/files/*` path as the image variants.
 
 The upload is intentionally direct. In production the browser also posts
 straight to S3, so the local stack keeps the CORS policy, presigned POST fields
@@ -144,6 +163,55 @@ sequenceDiagram
   E-->>B: 200 image/*
 ```
 
+### OCR request sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor B as Browser
+  participant E as Edge (Node)
+  participant A as API (FastAPI)
+  participant D as DynamoDB OCR
+  participant S as Floci S3
+  participant Q as Floci SQS OCR
+  participant W as OCR Lambda
+
+  B->>E: POST /api/v1/ocr/uploads
+  E->>A: proxy /api/*
+  A->>D: create OCR job pending_upload
+  A->>S: generate presigned POST (ocr/uploads/*)
+  A-->>B: jobId + upload URL + fields
+
+  B->>S: multipart POST original
+  S-->>B: 204 No Content
+  S->>Q: ObjectCreated event
+  Q->>W: event source mapping, batch size 1
+  W->>D: claim job, status processing
+  W->>S: GET ocr/uploads/{jobId}/original
+  W->>W: text layer or OCR at 300 DPI
+  W->>S: PUT document.json + document.md
+  W->>D: status succeeded + artifacts
+
+  loop Poll until succeeded or failed
+    B->>E: GET /api/v1/ocr/jobs/{jobId}
+    E->>A: proxy
+    A->>D: get job
+    A-->>B: status, progress, artifacts
+  end
+
+  B->>E: GET /api/v1/ocr/jobs/{jobId}/text
+  E->>A: proxy
+  A->>S: GET outputs/ocr/{jobId}/document.md
+  A-->>B: Markdown text
+
+  B->>E: GET /api/v1/ocr/jobs/{jobId}/download/{artifact}
+  E->>A: proxy
+  A-->>B: signed /files/... URL
+  B->>E: GET /files/outputs/ocr/...
+  E->>S: GET artifact
+  E-->>B: 200 Markdown/JSON
+```
+
 ## Job states
 
 ```mermaid
@@ -160,23 +228,33 @@ A corrupt image is a permanent failure (`unsupported_image`) and is not retried.
 A missing object is transient: the message is redelivered and, after three
 receives, moves to the DLQ while the job is marked failed.
 
+OCR uses the same `pending_upload → processing → succeeded/failed` states in
+`imgopt-ocr-jobs-local`; the worker also writes stage, page progress and both
+artifact keys.
+
 ## Resources used by a local test
 
 ### Created by `provision.py` (default `up.ps1` path)
 
 | Resource | Local name | Purpose |
 |---|---|---|
-| S3 bucket | `imgopt-uploads-local` | Presigned POST target, CORS for `http://localhost:8080`, S3 notification to SQS |
-| S3 bucket | `imgopt-outputs-local` | Optimized image, AVIF and thumbnail; read by the edge after signature validation |
+| S3 bucket | `imgopt-uploads-local` | Image and OCR presigned POST target, CORS for `http://localhost:8080`, S3 notifications to both queues |
+| S3 bucket | `imgopt-outputs-local` | Optimized image variants and OCR `document.json`/`document.md`; read by the edge after signature validation |
 | S3 bucket | `imgopt-site-local` | Astro build uploaded for parity; the edge serves the mounted `apps/web/dist` in filesystem mode |
-| DynamoDB table | `imgopt-jobs-local` | Job state (`PK`/`SK`), variants, rate-limit counters, TTL on `expiresAt` |
-| SQS queue | `imgopt-jobs-local` | Upload events; visibility timeout 720 s, redrive after 3 receives |
-| SQS queue | `imgopt-jobs-dlq-local` | Failed messages after three receives |
+| DynamoDB table | `imgopt-jobs-local` | Image job state (`PK`/`SK`), variants, rate-limit counters, TTL on `expiresAt` |
+| DynamoDB table | `imgopt-ocr-jobs-local` | OCR job state (`PK=OCR_JOB#{id}`, `SK=META`), progress, artifacts, TTL |
+| SQS queue | `imgopt-jobs-local` | Image upload events; visibility timeout 720 s, redrive after 3 receives |
+| SQS queue | `imgopt-jobs-dlq-local` | Failed image messages after three receives |
+| SQS queue | `imgopt-ocr-jobs-local` | OCR upload events; visibility timeout 960 s, redrive after 3 receives |
+| SQS queue | `imgopt-ocr-jobs-dlq-local` | Failed OCR messages after three receives |
 | SSM parameter | `/imgopt/local/cloudfront/private_key` | Local signing key; the production key is never used |
 | SSM parameter | `/imgopt/local/turnstile/secret` | The fake-captcha path still reads a parameter |
-| Lambda | `imgopt-worker-local` | Rust worker, `provided.al2023`, `x86_64`, 3008 MB, 120 s |
+| Lambda | `imgopt-worker-local` | Rust image worker, `provided.al2023`, `x86_64`, 3008 MB, 120 s |
+| Lambda | `imgopt-ocr-worker-local` | Rust OCR worker, `provided.al2023`, `x86_64`, 8,846 MB, 900 s, 5 page workers |
 | IAM role | `imgopt-worker-local` | S3 read/write, DynamoDB update, SQS consume, CloudWatch Logs |
-| SQS event source mapping | `imgopt-worker-local` | Batch size 1, one SQS message per invocation |
+| IAM role | `imgopt-ocr-worker-local` | S3 read `ocr/uploads/*`, write `outputs/ocr/*`, OCR table, OCR queue, CloudWatch Logs |
+| SQS event source mapping | `imgopt-worker-local` | Image batch size 1, one SQS message per invocation |
+| SQS event source mapping | `imgopt-ocr-worker-local` | OCR batch size 1, one SQS message per invocation |
 | Local key pair | `.local/keys/private.pem` / `public.pem` | Generated once; `K-LOCAL` key pair id; never the production key |
 
 The site bucket is created and filled by provisioning for parity, but the edge
@@ -192,8 +270,9 @@ want the edge to read `imgopt-site-local` through Floci instead.
 | `module.worker` | IAM role and policy, Lambda, CloudWatch log group, SQS event source mapping |
 
 `infra/local` deliberately does **not** create CloudFront, Cloudflare, ACM,
-Route 53 or the site bucket. Those are production-only pieces. The local
-Terraform state lives in `infra/local/terraform.tfstate` (gitignored).
+Route 53 or the site bucket. Those are production-only pieces. It also does not
+create the OCR table, queues or Lambda; `provision.py` owns those locally. The
+local Terraform state lives in `infra/local/terraform.tfstate` (gitignored).
 
 `module.keys` exists for parity. The containers keep using the `K-LOCAL` key
 pair and `.local/keys/` for signing, so the browser flow does not depend on the
@@ -218,6 +297,7 @@ uses the `local` resources created by provisioning.
 | S3 event | Floci S3 notification to SQS | S3 event notification |
 | Queue consumer | Real Rust binary in a Floci `provided.al2023` Lambda | arm64 Lambda |
 | Image pipeline | Real decode, validation, JPEG/PNG/AVIF encoding and thumbnail | Same code |
+| OCR pipeline | Real PDFium/ONNX Runtime/PP-OCRv6 in the local Lambda | Same code and model set |
 | Job state | Floci DynamoDB with TTL | DynamoDB |
 | Edge functions | Real `router.js` and `files.js` in a Node VM | CloudFront Functions |
 | Signed URL | Real RSA-SHA1 policy and signature, local key pair | CloudFront signed URL |
@@ -226,9 +306,9 @@ uses the `local` resources created by provisioning.
 | Terraform | Real modules with AWS provider `~> 5.100` | Same modules plus edge/site/Cloudflare |
 
 Not simulated: CloudFront caching, OAC, TLS/ACM, Route 53, the Cloudflare
-rate-limit rule, real Turnstile, Lambda cold starts, arm64 performance and
-CloudWatch alarms. See [`../local-cloud.md`](../local-cloud.md) for the full
-list.
+rate-limit rule, real Turnstile, Lambda cold starts, arm64 performance, OCR model
+behavior on AWS and CloudWatch alarms. See
+[`../local-cloud.md`](../local-cloud.md) for the full list.
 
 ## Run it locally
 
@@ -242,13 +322,16 @@ Copy-Item .env.local.example .env.local
 ```
 
 Open <http://localhost:8080>, upload a JPEG or PNG, wait for `succeeded`, and
-download the three variants. `up.ps1` builds the web app and `build/worker.zip`,
-starts Floci, the API and the edge, then runs the provisioning one-shot.
+download the three variants. The home is the tool hub; the focused pages are
+`/es/optimize/` and `/es/ocr/`. `up.ps1` builds the web app, `build/worker.zip`
+and `build/ocr.zip`, starts Floci, the API and the edge, then runs the
+provisioning one-shot.
 
 Useful checks:
 
 ```powershell
 .\scripts\local\check.ps1
+python scripts/local/ocr_e2e.py --file <pdf-or-image>
 docker compose logs -f edge api floci
 docker compose exec floci curl -s http://localhost:4566/_floci/health
 ```

@@ -49,10 +49,13 @@ key.
    ```bash
    bash scripts/build/api.sh
    bash scripts/build/worker.sh
+   bash scripts/local/build-ocr.sh
    ```
 
-   Both are built on Linux in CI. The API zip must contain `run.sh` with the
-   executable bit; the worker zip contains the arm64 `bootstrap` binary.
+   All three are built on Linux in CI. The API zip must contain `run.sh` with the
+   executable bit; the worker zip contains the arm64 `bootstrap` binary; the OCR
+   zip contains the x86_64 `bootstrap`, PDFium, ONNX Runtime and the PP-OCRv6
+   model set.
 
 4. **Apply an environment**
 
@@ -152,8 +155,13 @@ instances will keep rejecting the new header until they are recycled.
 
 | Env | Domain | State key | Notes |
 |---|---|---|---|
-| dev | `imgopt-dev.edwinpacheco.me` | `envs/dev/terraform.tfstate` | `turnstile_manage = true`, 24 h TTL |
-| prod | `img.edwinpacheco.me` | `envs/prod/terraform.tfstate` | deletion protection on DynamoDB, production approval |
+| dev | `imgopt-dev.edwinpacheco.me` | `envs/dev/terraform.tfstate` | `turnstile_manage = true`, OCR enabled, 24 h job TTL |
+| prod | `img.edwinpacheco.me` | `envs/prod/terraform.tfstate` | deletion protection on DynamoDB, production approval, `enable_ocr = false` |
+
+Dev creates the separate OCR table, queue, DLQ and Lambda. The deployed OCR
+Lambda uses the account's 3,008 MB cap and two page workers; the 8,846 MB /
+five-worker profile is the measured production target. Prod keeps OCR off until
+the AWS gate and licensing review are complete.
 
 `manage_zone_settings` defaults to `false` because the Cloudflare zone is shared
 with the portfolio. The individual SSL/TLS settings can be opted in per zone.
@@ -161,9 +169,10 @@ with the portfolio. The individual SSL/TLS settings can be opted in per zone.
 ## Local Terraform (Floci)
 
 `infra/local` applies the `jobs`, `keys` and `worker` modules against Floci on
-`http://localhost:4566`. It uses the AWS provider `~> 5.100` on purpose: provider
-6.23+ reads S3 bucket tags through S3 Control, which Floci cannot address because
-the SDK adds the account ID as a host label.
+`http://localhost:4566`. The OCR table, queues and Lambda are provisioned by
+`scripts/local/provision.py`, not by this local root. It uses the AWS provider
+`~> 5.100` on purpose: provider 6.23+ reads S3 bucket tags through S3 Control,
+which Floci cannot address because the SDK adds the account ID as a host label.
 
 Terraform 1.10+ must be on `PATH` (`winget install --id Hashicorp.Terraform -e`
 on Windows, `brew install terraform` on macOS). Floci must be running, and

@@ -105,7 +105,7 @@ function edgeCell(e) {
   const arrows = `endArrow=open;endFill=0;endSize=8;${
     e.both ? "startArrow=open;startFill=0;startSize=8;" : ""
   }`;
-  const style = `edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.5;strokeColor=${LINE};${arrows}${pos}${FONT}`;
+  const style = `edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jumpStyle=arc;jumpSize=6;jettySize=auto;html=1;strokeWidth=1.5;strokeColor=${LINE};${arrows}${pos}${FONT}`;
   return `<mxCell id="${e.id}" style="${style}" edge="1" parent="1" source="${e.from}" target="${e.to}"><mxGeometry relative="1" as="geometry">${wp}</mxGeometry></mxCell>`;
 }
 
@@ -152,8 +152,8 @@ const B = [0.5, 1];
 
 const spec = {
   name: "imgopt-aws",
-  w: 1100,
-  h: 1000,
+  w: 1350,
+  h: 1100,
   groups: [
     {
       id: "g-aws",
@@ -161,8 +161,8 @@ const spec = {
       title: "AWS Cloud",
       x: 360,
       y: 100,
-      w: 680,
-      h: 850,
+      w: 900,
+      h: 900,
     },
   ],
   icons: [
@@ -228,7 +228,7 @@ const spec = {
       color: C.database,
       shape: "dynamodb",
       name: "Amazon DynamoDB",
-      role: "job state, TTL 24 h",
+      role: "image + OCR job state",
       x: 880,
       y: 400,
       labelTop: true,
@@ -238,9 +238,10 @@ const spec = {
       color: C.storage,
       shape: "s3",
       name: "Amazon S3",
-      role: "optimized variants",
+      role: "variants + OCR text",
       x: 660,
       y: 620,
+      labelTop: true,
     },
     {
       id: "worker",
@@ -253,11 +254,21 @@ const spec = {
       labelTop: true,
     },
     {
+      id: "ocr-worker",
+      color: C.compute,
+      shape: "lambda",
+      name: "AWS Lambda",
+      role: "Rust OCR pipeline",
+      x: 1100,
+      y: 620,
+      labelTop: true,
+    },
+    {
       id: "uploads",
       color: C.storage,
       shape: "s3",
       name: "Amazon S3",
-      role: "presigned POST target",
+      role: "image + OCR uploads",
       x: 660,
       y: 840,
     },
@@ -266,8 +277,17 @@ const spec = {
       color: C.management,
       shape: "sqs",
       name: "Amazon SQS",
-      role: "jobs + DLQ",
+      role: "image jobs + DLQ",
       x: 880,
+      y: 840,
+    },
+    {
+      id: "ocr-sqs",
+      color: C.management,
+      shape: "sqs",
+      name: "Amazon SQS",
+      role: "OCR jobs + DLQ",
+      x: 1100,
       y: 840,
     },
   ],
@@ -312,6 +332,31 @@ const spec = {
     { id: "e-sqs-worker", from: "sqs", to: "worker", exit: T, entry: B },
     { id: "e-worker-outputs", from: "worker", to: "outputs", exit: L, entry: R },
     { id: "e-worker-dynamo", from: "worker", to: "dynamo", exit: T, entry: B },
+    {
+      id: "e-uploads-ocr-sqs",
+      from: "uploads",
+      to: "ocr-sqs",
+      exit: B,
+      entry: B,
+      points: [[660, 960], [1100, 960]],
+    },
+    { id: "e-ocr-sqs-worker", from: "ocr-sqs", to: "ocr-worker", exit: T, entry: B },
+    {
+      id: "e-ocr-worker-outputs",
+      from: "ocr-worker",
+      to: "outputs",
+      exit: L,
+      entry: B,
+      points: [[1000, 620], [1000, 740], [660, 740]],
+    },
+    {
+      id: "e-ocr-worker-dynamo",
+      from: "ocr-worker",
+      to: "dynamo",
+      exit: R,
+      entry: R,
+      points: [[1180, 620], [1180, 400]],
+    },
   ],
   labels: [
     { text: "/*", x: 500, y: 270, w: 24 },
@@ -322,6 +367,9 @@ const spec = {
     { text: "secrets", x: 760, y: 285, w: 54 },
     { text: "jobs", x: 770, y: 380, w: 38 },
     { text: "variants", x: 770, y: 600, w: 58 },
+    { text: "ocr/uploads/*", x: 880, y: 948, w: 100 },
+    { text: "text artifacts", x: 880, y: 722, w: 92 },
+    { text: "ocr jobs", x: 1220, y: 510, w: 58 },
   ],
 };
 
