@@ -19,6 +19,10 @@ export function formatPercent(value: number): string {
   }).format(value);
 }
 
+export function formatConfidence(value: number): string {
+  return `${(value * 100).toFixed(2)}%`;
+}
+
 export function savingsLabel(template: string, percent: number): string {
   return template.replace("{{percent}}", formatPercent(percent));
 }

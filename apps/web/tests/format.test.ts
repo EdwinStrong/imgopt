@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   downloadLabel,
   formatBytes,
+  formatConfidence,
   formatPercent,
   savingsLabel,
 } from "../src/lib/format";
@@ -25,6 +26,13 @@ describe("formatPercent", () => {
     expect(formatPercent(7.25)).toBe("7.3");
     expect(formatPercent(70.5)).toBe("71");
     expect(formatPercent(-1)).toBe("0");
+  });
+});
+
+describe("formatConfidence", () => {
+  it("always keeps two decimals", () => {
+    expect(formatConfidence(0.9912)).toBe("99.12%");
+    expect(formatConfidence(1)).toBe("100.00%");
   });
 });
 
