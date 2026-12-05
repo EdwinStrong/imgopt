@@ -15,7 +15,9 @@ from imgopt.adapters.outbound.aws.dynamodb_jobs import (
     job_to_item,
 )
 from imgopt.adapters.outbound.aws.rate_limiter import DynamoRateLimiter
+from imgopt.adapters.outbound.aws.s3_artifacts import S3Artifacts
 from imgopt.adapters.outbound.aws.s3_uploads import S3Uploads
+from imgopt.domain.errors import ArtifactUnavailable
 from imgopt.domain.values import ContentType
 from tests.helpers import FIXED_NOW, pending_job, succeeded_job
 
@@ -150,3 +152,20 @@ def test_presigned_post_uses_public_endpoint(aws_credentials: None) -> None:
 
     assert ticket.url.startswith("http://localhost:4566/imgopt-uploads-test")
     assert ticket.fields["Content-Type"] == "image/jpeg"
+
+
+def test_read_artifact_from_outputs_bucket(aws_credentials: None) -> None:
+    with mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="imgopt-outputs-test")
+        key = "outputs/ocr/job-1/document.md"
+        s3.put_object(Bucket="imgopt-outputs-test", Key=key, Body=b"# Hola")
+
+        artifacts = S3Artifacts(bucket="imgopt-outputs-test", region="us-east-1")
+        assert artifacts.read_bytes(key=key, max_bytes=1024) == b"# Hola"
+
+        with pytest.raises(ArtifactUnavailable):
+            artifacts.read_bytes(key=key, max_bytes=2)
+
+        with pytest.raises(ArtifactUnavailable):
+            artifacts.read_bytes(key="outputs/ocr/job-1/missing.md", max_bytes=1024)

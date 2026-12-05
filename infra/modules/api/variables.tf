@@ -57,6 +57,10 @@ variable "outputs_bucket_name" {
   type = string
 }
 
+variable "outputs_bucket_arn" {
+  type = string
+}
+
 variable "key_pair_id" {
   type = string
 }

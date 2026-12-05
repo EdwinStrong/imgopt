@@ -74,6 +74,16 @@ data "aws_iam_policy_document" "api" {
     }
   }
 
+  dynamic "statement" {
+    for_each = var.ocr_jobs_table_arn != "" ? [1] : []
+
+    content {
+      sid       = "OcrOutputRead"
+      actions   = ["s3:GetObject"]
+      resources = ["${var.outputs_bucket_arn}/outputs/ocr/*"]
+    }
+  }
+
   statement {
     sid       = "Secrets"
     actions   = ["ssm:GetParameter"]

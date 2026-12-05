@@ -7,6 +7,7 @@ from imgopt.adapters.outbound.aws.cloudfront_signer import CloudFrontSignedUrls
 from imgopt.adapters.outbound.aws.dynamodb_jobs import DynamoJobRepository
 from imgopt.adapters.outbound.aws.dynamodb_ocr_jobs import DynamoOcrJobRepository
 from imgopt.adapters.outbound.aws.rate_limiter import DynamoRateLimiter
+from imgopt.adapters.outbound.aws.s3_artifacts import S3Artifacts
 from imgopt.adapters.outbound.aws.s3_uploads import S3Uploads
 from imgopt.adapters.outbound.aws.ssm import SsmParameterStore
 from imgopt.adapters.outbound.aws.turnstile import TurnstileVerifier
@@ -23,7 +24,14 @@ from imgopt.application.create_ocr_upload.handler import (
 from imgopt.application.create_upload.handler import CreateUploadConfig, CreateUploadHandler
 from imgopt.application.get_job.handler import GetJobHandler
 from imgopt.application.get_ocr_job.handler import GetOcrJobHandler
-from imgopt.application.ports import CaptchaVerifier, Clock, ObjectStorage, UrlSigner
+from imgopt.application.get_ocr_text.handler import GetOcrTextHandler
+from imgopt.application.ports import (
+    ArtifactReader,
+    CaptchaVerifier,
+    Clock,
+    ObjectStorage,
+    UrlSigner,
+)
 from imgopt.application.request_download.handler import RequestDownloadHandler
 from imgopt.application.request_ocr_download.handler import RequestOcrDownloadHandler
 from imgopt.config import Settings
@@ -48,6 +56,8 @@ class Container:
     create_ocr_upload: CreateOcrUploadHandler
     get_ocr_job: GetOcrJobHandler
     request_ocr_download: RequestOcrDownloadHandler
+    get_ocr_text: GetOcrTextHandler
+    artifacts: ArtifactReader
     local_storage: LocalObjectStorage | None = None
     origin_secret: str | None = None
 
@@ -81,6 +91,7 @@ def build_container(settings: Settings) -> Container:
     )
 
     local_storage: LocalObjectStorage | None = None
+    artifacts: ArtifactReader
     origin_secret: str | None = None
 
     if (
@@ -99,6 +110,7 @@ def build_container(settings: Settings) -> Container:
             clock=clock,
         )
         storage = local_storage
+        artifacts = local_storage
         signer = LocalUrlSigner(base_url=settings.local_base_url)
         captcha = FakeCaptchaVerifier()
         rate_limiter = InMemoryRateLimiter()
@@ -131,6 +143,11 @@ def build_container(settings: Settings) -> Container:
             endpoint_url=settings.aws_endpoint_url,
             public_endpoint_url=settings.s3_public_endpoint,
             max_bytes=settings.max_upload_bytes,
+        )
+        artifacts = S3Artifacts(
+            bucket=settings.outputs_bucket,
+            region=settings.aws_region,
+            endpoint_url=settings.aws_endpoint_url,
         )
         signer = CloudFrontSignedUrls(
             base_url=settings.cloudfront_base_url or f"https://{settings.cloudfront_domain}",
@@ -188,6 +205,11 @@ def build_container(settings: Settings) -> Container:
         clock=clock,
         url_ttl=timedelta(seconds=settings.download_url_ttl_seconds),
     )
+    get_ocr_text = GetOcrTextHandler(
+        jobs=ocr_jobs,
+        artifacts=artifacts,
+        clock=clock,
+    )
 
     return Container(
         settings=settings,
@@ -203,6 +225,8 @@ def build_container(settings: Settings) -> Container:
         create_ocr_upload=create_ocr_upload,
         get_ocr_job=get_ocr_job,
         request_ocr_download=request_ocr_download,
+        get_ocr_text=get_ocr_text,
+        artifacts=artifacts,
         local_storage=local_storage,
         origin_secret=origin_secret,
     )

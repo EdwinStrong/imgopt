@@ -71,6 +71,7 @@ def test_openapi_documents_the_same_origin_contract() -> None:
         "/api/v1/ocr/uploads",
         "/api/v1/ocr/jobs/{job_id}",
         "/api/v1/ocr/jobs/{job_id}/download/{artifact}",
+        "/api/v1/ocr/jobs/{job_id}/text",
         "/api/v1/ocr/config",
     }
     parameters = schema["paths"]["/api/v1/uploads"]["post"]["parameters"]

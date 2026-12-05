@@ -1,0 +1,27 @@
+---
+interface Item {
+  value: string;
+  label: string;
+}
+
+interface Props {
+  title: string;
+  items: Item[];
+}
+
+const { title, items } = Astro.props;
+---
+
+<section aria-labelledby="specs-title" class="border-y border-line">
+  <h2 id="specs-title" class="sr-only">{title}</h2>
+  <dl class="shell grid grid-cols-2 gap-x-6 gap-y-7 py-8 sm:grid-cols-3 lg:grid-cols-6">
+    {
+      items.map((item) => (
+        <div class="min-w-0">
+          <dt class="spec-value">{item.value}</dt>
+          <dd class="mt-1 text-sm leading-5 text-muted">{item.label}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</section>

@@ -18,6 +18,7 @@ from imgopt.adapters.inbound.http.mapper import (
     to_ocr_config_response,
     to_ocr_download_response,
     to_ocr_job_schema,
+    to_ocr_text_response,
 )
 from imgopt.adapters.inbound.http.schemas import (
     ConfigResponse,
@@ -27,6 +28,7 @@ from imgopt.adapters.inbound.http.schemas import (
     OcrConfigResponse,
     OcrCreateUploadResponse,
     OcrJobSchema,
+    OcrTextResponse,
     OcrUploadRequest,
     ProblemResponse,
     UploadRequest,
@@ -37,6 +39,7 @@ from imgopt.application.create_ocr_upload.command import CreateOcrUploadCommand
 from imgopt.application.create_upload.command import CreateUploadCommand
 from imgopt.application.get_job.query import GetJobQuery
 from imgopt.application.get_ocr_job.query import GetOcrJobQuery
+from imgopt.application.get_ocr_text.query import GetOcrTextQuery
 from imgopt.application.request_download.query import RequestDownloadQuery
 from imgopt.application.request_ocr_download.query import RequestOcrDownloadQuery
 from imgopt.config import Settings
@@ -201,6 +204,17 @@ def request_ocr_download(
         RequestOcrDownloadQuery(job_id=JobId.parse(job_id), artifact=artifact)
     )
     return to_ocr_download_response(ticket)
+
+
+@router.get(
+    "/ocr/jobs/{job_id}/text",
+    response_model=OcrTextResponse,
+    summary="Read the extracted OCR text",
+    responses={409: _PROBLEM, 410: _PROBLEM},
+)
+def get_ocr_text(job_id: str, container: ContainerDep) -> OcrTextResponse:
+    text = container.get_ocr_text.handle(GetOcrTextQuery(job_id=JobId.parse(job_id)))
+    return to_ocr_text_response(text)
 
 
 @router.get(
