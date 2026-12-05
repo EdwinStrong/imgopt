@@ -461,8 +461,8 @@ receives, then fail it. The Lambda timeout is 900 s and SQS visibility is 960 s.
 | `GET /api/v1/ocr/jobs/{job_id}/download/markdown` | Signed Markdown URL |
 | `GET /api/v1/ocr/config` | Public limits and model preset |
 
-Every job route requires the `X-Imgopt-Job-Token` returned at creation;
-`ocr/config` is public.
+Every job read requires the `X-Imgopt-Job-Token` returned at creation;
+the upload and `ocr/config` routes do not.
 
 The text route returns `{"text": "..."}`. It returns `403` with
 `job_token_invalid` when the `X-Imgopt-Job-Token` header is missing or invalid,
