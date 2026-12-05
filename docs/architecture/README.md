@@ -1,5 +1,8 @@
 # Architecture diagrams
 
+For the code map and invariants, start with the
+[architecture map](../../ARCHITECTURE.md).
+
 Source of truth for the AWS drawing is `imgopt-aws.drawio`. The PNG is generated,
 never edited by hand.
 
@@ -30,18 +33,23 @@ npm run all
 ## What the drawing shows
 
 - Cloudflare in front of CloudFront: proxy, free rate-limit rule, Turnstile and
-  the origin-secret header that CloudFront validates before invoking Lambda.
+  the origin-secret header it adds to `/api/*`; CloudFront validates that header
+  before invoking Lambda. The header is not used for `/files/*` or uploads.
 - CloudFront with three origins: the Astro site (`/*`), the FastAPI Lambda
-  (`/api/*`) and the outputs bucket (`/files/*`, signed URLs).
+  (`/api/*`) and the outputs bucket (`/files/*`). Downloads are protected by the
+  CloudFront signed URL, not by the origin-secret header.
 - The browser uploads **directly to S3** with the presigned POST. That edge
-  bypasses CloudFront on purpose.
+  bypasses Cloudflare and CloudFront on purpose; the signed POST policy is the
+  control on that path.
 - `S3 uploads → SQS → Rust Lambda → S3 outputs`, with DynamoDB as the job state
-  and Systems Manager Parameter Store for secrets.
+  and Systems Manager Parameter Store for secrets. The worker also reads the
+  original object from the uploads bucket (`GetObject`).
 - The OCR path runs in parallel: `ocr/uploads/* → OCR SQS → Rust OCR Lambda →
   outputs/ocr/*`, with its own SQS queue, DLQ and DynamoDB table. It shares the
   edge, buckets, Turnstile and signed URLs.
-- The browser reads OCR text through `GET /api/v1/ocr/jobs/{id}/text`; the API
-  reads the Markdown artifact with `s3:GetObject` on `outputs/ocr/*`.
+- The browser reads OCR text through `GET /api/v1/ocr/jobs/{id}/text`; the
+  drawing shows the API reading the Markdown artifact with `s3:GetObject` on
+  `outputs/ocr/*`.
 
 ## What is intentionally left out
 

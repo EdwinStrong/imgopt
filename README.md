@@ -1,15 +1,14 @@
 # imgopt
 
-An iLovePDF-style image optimizer and OCR tool built as a portfolio-grade
-reference implementation: static Astro frontend, hexagonal FastAPI API, pure-Rust
-image and OCR workers, and Terraform-managed serverless infrastructure behind
-Cloudflare.
+**Lighter images for the web. Text from your documents.**
 
-Optimize one image or extract text from a PDF/scan. No account, no watermark,
-and the files are deleted automatically with a 72-hour maximum.
+One image becomes an optimized JPEG, an AVIF and a 480 px thumbnail. A PDF, PNG
+or JPEG becomes Markdown to read and JSON to process. Upload without an account.
+Images are never watermarked, and your files are deleted automatically within
+72 hours at most.
 
-**Status:** v1 code complete and deployed to the dev environment. OCR is enabled
-only in dev; production follows tagged releases. See [`docs/ocr.md`](docs/ocr.md).
+Image processing and OCR run on imgopt's own AWS infrastructure, so no external
+OCR provider receives your document.
 
 ![imgopt interface](docs/architecture/imgopt-home.png)
 
@@ -36,6 +35,10 @@ only in dev; production follows tagged releases. See [`docs/ocr.md`](docs/ocr.md
 
 The full decisions are in the [ADRs](docs/adr/README.md). The OCR pipeline,
 limits and local workflow are in [`docs/ocr.md`](docs/ocr.md).
+
+**Status:** The optimizer and OCR are running in the dev environment. Production
+follows tagged releases; OCR is not enabled there yet. See
+[`docs/ocr.md`](docs/ocr.md).
 
 ## Stack
 
@@ -146,8 +149,9 @@ the web types are generated from it. Job reads require
 `X-Imgopt-Job-Token`; a missing or invalid token returns `403` with
 `job_token_invalid`. Business errors use `410`, `409`, `429`, `413`, `415` and
 `503` instead of `404` so CloudFront's custom 404 page cannot mask an API
-response. OCR routes are registered only when `enable_ocr` is true; production
-keeps that flag off.
+response. OCR routes are always registered. The OCR queue, worker and table
+exist only where `enable_ocr` is enabled, so production has no OCR backend
+today.
 
 ## Deploy
 
@@ -166,7 +170,6 @@ in [`infra/README.md`](infra/README.md).
 The image optimizer target is **0–2 USD/month** up to 10,000 jobs. Guardrails:
 
 - 5 USD AWS Budget with 50/80/100% alerts.
-- Reserved concurrency 5 on API and worker.
 - S3 lifecycle: uploads 1 day, outputs 2 days; logs 7 days. Expiry rounds to
   midnight UTC, so the legal maximum is 72 hours.
 - No API Gateway, WAF, NAT Gateway, VPC, ECR, RDS or provisioned concurrency.
@@ -188,6 +191,7 @@ token, and downloads use signed URLs. See [`SECURITY.md`](SECURITY.md).
 
 ## Documentation
 
+- [Architecture map](ARCHITECTURE.md)
 - [Architecture diagram and scope](docs/architecture/README.md)
 - [Software architecture](docs/architecture/imgopt-software.md)
 - [OCR pipeline](docs/ocr.md)
