@@ -153,6 +153,10 @@ class OcrJobSchema(APIModel):
     expires_at: datetime
 
 
+class OcrTextResponse(APIModel):
+    text: str
+
+
 class OcrCreateUploadResponse(APIModel):
     job_id: str
     status: OcrJobStatus

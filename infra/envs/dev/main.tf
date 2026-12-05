@@ -71,6 +71,7 @@ module "api" {
   uploads_bucket_name      = module.jobs.uploads_bucket_name
   uploads_bucket_arn       = module.jobs.uploads_bucket_arn
   outputs_bucket_name      = module.jobs.outputs_bucket_name
+  outputs_bucket_arn       = module.jobs.outputs_bucket_arn
   key_pair_id              = module.keys.public_key_id
   cloudfront_key_param     = "/imgopt/${var.environment}/cloudfront/private_key"
   turnstile_secret_param   = module.dns.turnstile_secret_parameter_name

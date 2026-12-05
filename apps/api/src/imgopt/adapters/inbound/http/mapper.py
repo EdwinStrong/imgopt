@@ -13,6 +13,7 @@ from imgopt.adapters.inbound.http.schemas import (
     OcrJobSchema,
     OcrLimitsSchema,
     OcrSourceSchema,
+    OcrTextResponse,
     SourceSchema,
     ToolOptionSchema,
     UploadTicketSchema,
@@ -21,6 +22,7 @@ from imgopt.adapters.inbound.http.schemas import (
 )
 from imgopt.application.create_ocr_upload.handler import CreateOcrUploadResult
 from imgopt.application.create_upload.handler import CreateUploadResult
+from imgopt.application.get_ocr_text.query import OcrText
 from imgopt.application.request_download.query import DownloadTicket
 from imgopt.application.request_ocr_download.query import OcrDownloadTicket
 from imgopt.config import Settings
@@ -162,6 +164,10 @@ def to_ocr_download_response(ticket: OcrDownloadTicket) -> DownloadResponse:
         filename=ticket.filename,
         expires_at=ticket.expires_at,
     )
+
+
+def to_ocr_text_response(text: OcrText) -> OcrTextResponse:
+    return OcrTextResponse(text=text.text)
 
 
 def to_ocr_config_response(settings: Settings) -> OcrConfigResponse:

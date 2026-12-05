@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from imgopt.application.ports import Clock, UploadContentType, UploadTicket
+from imgopt.domain.errors import ArtifactUnavailable
 from imgopt.domain.values import JobId
 
 
@@ -55,6 +56,17 @@ class LocalObjectStorage:
         if root not in target.parents:
             raise FileNotFoundError(key)
         return target
+
+    def read_bytes(self, *, key: str, max_bytes: int) -> bytes:
+        try:
+            path = self.resolve_output(key)
+            if path.stat().st_size > max_bytes:
+                raise ArtifactUnavailable(
+                    "The extracted text is too large to preview; download the Markdown file."
+                )
+            return path.read_bytes()
+        except FileNotFoundError as exc:
+            raise ArtifactUnavailable("That artifact is not available.") from exc
 
 
 class LocalUrlSigner:

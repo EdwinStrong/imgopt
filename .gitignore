@@ -26,6 +26,7 @@ node_modules/
 apps/web/dist/
 pnpm-store/
 .playwright/
+.playwright-mcp/
 playwright-report/
 test-results/
 scripts/diagrams/sizes.json.tmp
