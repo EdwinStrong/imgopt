@@ -75,7 +75,7 @@ variable "manage_zone_settings" {
 }
 
 variable "rate_limit_enabled" {
-  description = "Enable the zone's Cloudflare upload rate-limit rule so dev mirrors prod. The Free plan allows one rule per zone."
+  description = "Enable the zone's Cloudflare API rate-limit rule so dev mirrors prod. The Free plan allows one rule per zone."
   type        = bool
   default     = true
 }
