@@ -14,6 +14,12 @@ import type { Dictionary } from "../i18n/es";
 import { api, ApiProblemError } from "../lib/api";
 import type { components } from "../lib/api-types";
 import { formatBytes } from "../lib/format";
+import {
+  clearJobSession,
+  readJobSession,
+  storeJobSession,
+  type JobSession,
+} from "../lib/job-session";
 import { loadTurnstile } from "../lib/turnstile";
 import { sha256Hex, uploadWithProgress, UploadError } from "../lib/upload";
 
@@ -38,30 +44,6 @@ function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-function readJobId(): string | null {
-  try {
-    return sessionStorage.getItem(JOB_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function storeJobId(jobId: string): void {
-  try {
-    sessionStorage.setItem(JOB_KEY, jobId);
-  } catch {
-    // Private mode can reject storage; polling still works in memory.
-  }
-}
-
-function clearJobId(): void {
-  try {
-    sessionStorage.removeItem(JOB_KEY);
-  } catch {
-    // Ignore storage failures.
-  }
-}
-
 function messageForError(error: unknown, t: Dictionary): string {
   if (error instanceof ApiProblemError) {
     switch (error.code) {
@@ -76,6 +58,7 @@ function messageForError(error: unknown, t: Dictionary): string {
       case "unsupported_content_type":
         return t.ocr.uploader.errors.type;
       case "job_not_found":
+      case "job_token_invalid":
         return t.ocr.uploader.errors.expired;
       default:
         return t.ocr.uploader.errors.server;
@@ -115,6 +98,7 @@ export default function OcrApp({ lang }: Props) {
   const [resuming, setResuming] = useState(false);
 
   const controllerRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<JobSession | null>(null);
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -149,12 +133,13 @@ export default function OcrApp({ lang }: Props) {
     };
   }, []);
 
-  const loadText = useCallback(async (jobId: string, controller: AbortController) => {
+  const loadText = useCallback(async (session: JobSession, controller: AbortController) => {
     setText(null);
     setTextError(false);
     try {
       const { data } = await api.GET("/api/v1/ocr/jobs/{job_id}/text", {
-        params: { path: { job_id: jobId } },
+        params: { path: { job_id: session.jobId } },
+        headers: { "X-Imgopt-Job-Token": session.accessToken },
         signal: controller.signal,
       });
       if (data) setText(data.text);
@@ -255,8 +240,9 @@ export default function OcrApp({ lang }: Props) {
   function reset() {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    sessionRef.current = null;
     resetWidget();
-    clearJobId();
+    clearJobSession(JOB_KEY);
     setFile(null);
     setJob(null);
     setError(null);
@@ -269,11 +255,12 @@ export default function OcrApp({ lang }: Props) {
     if (inputRef.current) inputRef.current.value = "";
   }
 
-  async function pollJob(jobId: string, controller: AbortController): Promise<OcrJob | null> {
+  async function pollJob(session: JobSession, controller: AbortController): Promise<OcrJob | null> {
     for (let attempt = 0; attempt < 300; attempt += 1) {
       if (controller.signal.aborted) return null;
       const { data, error: problem } = await api.GET("/api/v1/ocr/jobs/{job_id}", {
-        params: { path: { job_id: jobId } },
+        params: { path: { job_id: session.jobId } },
+        headers: { "X-Imgopt-Job-Token": session.accessToken },
         signal: controller.signal,
       });
       if (!data) {
@@ -283,11 +270,12 @@ export default function OcrApp({ lang }: Props) {
       setResuming(false);
       if (data.status === "succeeded") {
         setPhase("succeeded");
-        void loadText(data.id, controller);
+        void loadText(session, controller);
         return data;
       }
       if (data.status === "failed" || data.status === "expired") {
-        clearJobId();
+        sessionRef.current = null;
+        clearJobSession(JOB_KEY);
         setPhase("failed");
         return data;
       }
@@ -298,18 +286,23 @@ export default function OcrApp({ lang }: Props) {
   }
 
   useEffect(() => {
-    const stored = readJobId();
-    if (!stored) return;
+    const session = readJobSession(JOB_KEY);
+    if (!session) {
+      clearJobSession(JOB_KEY);
+      return;
+    }
+    sessionRef.current = session;
     const controller = new AbortController();
     controllerRef.current = controller;
     setResuming(true);
     setPhase("processing");
     (async () => {
       try {
-        await pollJob(stored, controller);
+        await pollJob(session, controller);
       } catch (caught) {
         if (isAbort(caught)) return;
-        clearJobId();
+        sessionRef.current = null;
+        clearJobSession(JOB_KEY);
         setError(messageForError(caught, t));
         setPhase("failed");
       }
@@ -365,7 +358,9 @@ export default function OcrApp({ lang }: Props) {
       if (!data) {
         throw new ApiProblemError((problem as { code?: string } | undefined)?.code ?? null);
       }
-      storeJobId(data.jobId);
+      const session = { jobId: data.jobId, accessToken: data.accessToken };
+      storeJobSession(JOB_KEY, session);
+      sessionRef.current = session;
 
       setPhase("uploading");
       await uploadWithProgress({
@@ -377,10 +372,11 @@ export default function OcrApp({ lang }: Props) {
       });
 
       setPhase("processing");
-      await pollJob(data.jobId, controller);
+      await pollJob(session, controller);
     } catch (caught) {
       if (isAbort(caught)) return;
-      clearJobId();
+      sessionRef.current = null;
+      clearJobSession(JOB_KEY);
       resetWidget();
       setError(messageForError(caught, t));
       setPhase("failed");
@@ -388,11 +384,16 @@ export default function OcrApp({ lang }: Props) {
   }
 
   async function download(artifact: OcrArtifact) {
-    if (!job) return;
+    const session = sessionRef.current;
+    if (!job || !session) {
+      setError(t.ocr.uploader.errors.download);
+      return;
+    }
     setDownloading(artifact.id);
     try {
       const { data } = await api.GET("/api/v1/ocr/jobs/{job_id}/download/{artifact}", {
-        params: { path: { job_id: job.id, artifact: artifact.id } },
+        params: { path: { job_id: session.jobId, artifact: artifact.id } },
+        headers: { "X-Imgopt-Job-Token": session.accessToken },
       });
       if (!data) {
         setError(t.ocr.uploader.errors.download);

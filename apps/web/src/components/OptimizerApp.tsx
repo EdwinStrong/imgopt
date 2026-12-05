@@ -15,6 +15,12 @@ import type { Dictionary } from "../i18n/es";
 import { api, ApiProblemError } from "../lib/api";
 import type { components } from "../lib/api-types";
 import { formatBytes } from "../lib/format";
+import {
+  clearJobSession,
+  readJobSession,
+  storeJobSession,
+  type JobSession,
+} from "../lib/job-session";
 import { JobGoneError, pollJob } from "../lib/poll";
 import { initialState, isBusy, reducer } from "../lib/state";
 import { loadTurnstile } from "../lib/turnstile";
@@ -38,30 +44,6 @@ function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-function readJobId(): string | null {
-  try {
-    return sessionStorage.getItem(JOB_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function storeJobId(jobId: string): void {
-  try {
-    sessionStorage.setItem(JOB_KEY, jobId);
-  } catch {
-    // Private mode can reject storage; polling still works in memory.
-  }
-}
-
-function clearJobId(): void {
-  try {
-    sessionStorage.removeItem(JOB_KEY);
-  } catch {
-    // Ignore storage failures.
-  }
-}
-
 function messageForError(error: unknown, t: Dictionary): string {
   if (error instanceof ApiProblemError) {
     switch (error.code) {
@@ -76,6 +58,7 @@ function messageForError(error: unknown, t: Dictionary): string {
       case "unsupported_content_type":
         return t.uploader.errors.type;
       case "job_not_found":
+      case "job_token_invalid":
         return t.uploader.errors.expired;
       default:
         return t.uploader.errors.server;
@@ -102,6 +85,7 @@ export default function OptimizerApp({ lang }: Props) {
   const [downloading, setDownloading] = useState<string | null>(null);
 
   const controllerRef = useRef<AbortController | null>(null);
+  const sessionRef = useRef<JobSession | null>(null);
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -140,7 +124,12 @@ export default function OptimizerApp({ lang }: Props) {
   }, [state.error]);
 
   useEffect(() => {
-    if (state.phase === "succeeded" || state.phase === "failed") clearJobId();
+    if (state.phase === "succeeded") {
+      clearJobSession(JOB_KEY);
+    } else if (state.phase === "failed") {
+      clearJobSession(JOB_KEY);
+      sessionRef.current = null;
+    }
   }, [state.phase]);
 
   useEffect(() => {
@@ -197,20 +186,21 @@ export default function OptimizerApp({ lang }: Props) {
   }, []);
 
   const startPolling = useCallback(
-    async (jobId: string) => {
+    async (session: JobSession) => {
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
 
       try {
         await pollJob(
-          jobId,
+          session,
           (job) => dispatch({ type: "job_updated", job }),
           controller.signal,
         );
       } catch (error) {
         if (isAbort(error)) return;
-        clearJobId();
+        sessionRef.current = null;
+        clearJobSession(JOB_KEY);
         if (error instanceof JobGoneError) {
           dispatch({ type: "job_gone", message: t.uploader.errors.expired });
           return;
@@ -222,10 +212,14 @@ export default function OptimizerApp({ lang }: Props) {
   );
 
   useEffect(() => {
-    const stored = readJobId();
-    if (!stored) return;
-    dispatch({ type: "resume", jobId: stored });
-    void startPolling(stored);
+    const session = readJobSession(JOB_KEY);
+    if (!session) {
+      clearJobSession(JOB_KEY);
+      return;
+    }
+    sessionRef.current = session;
+    dispatch({ type: "resume", jobId: session.jobId });
+    void startPolling(session);
     return () => controllerRef.current?.abort();
   }, [startPolling]);
 
@@ -311,8 +305,10 @@ export default function OptimizerApp({ lang }: Props) {
         throw new ApiProblemError(problem?.code ?? null);
       }
 
+      const session = { jobId: data.jobId, accessToken: data.accessToken };
       dispatch({ type: "ticket_received", jobId: data.jobId });
-      storeJobId(data.jobId);
+      storeJobSession(JOB_KEY, session);
+      sessionRef.current = session;
 
       await uploadWithProgress({
         url: data.upload.url,
@@ -323,7 +319,7 @@ export default function OptimizerApp({ lang }: Props) {
       });
 
       dispatch({ type: "upload_complete" });
-      await startPolling(data.jobId);
+      await startPolling(session);
     } catch (error) {
       if (isAbort(error)) return;
       resetWidget();
@@ -333,10 +329,16 @@ export default function OptimizerApp({ lang }: Props) {
 
   async function handleDownload(variant: string) {
     if (!state.jobId) return;
+    const session = sessionRef.current;
+    if (!session) {
+      dispatch({ type: "download_error", message: t.uploader.errors.download });
+      return;
+    }
     setDownloading(variant);
     try {
       const { data } = await api.GET("/api/v1/jobs/{job_id}/download/{variant}", {
-        params: { path: { job_id: state.jobId, variant } },
+        params: { path: { job_id: session.jobId, variant } },
+        headers: { "X-Imgopt-Job-Token": session.accessToken },
       });
       if (!data) {
         dispatch({ type: "download_error", message: t.uploader.errors.download });
@@ -353,8 +355,9 @@ export default function OptimizerApp({ lang }: Props) {
   function reset() {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    sessionRef.current = null;
     resetWidget();
-    clearJobId();
+    clearJobSession(JOB_KEY);
     dispatch({ type: "reset" });
   }
 
