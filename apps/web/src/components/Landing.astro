@@ -24,10 +24,10 @@ const ocrHref = `/${lang}/ocr/`;
     </h1>
     <p class="mt-5 max-w-4xl text-lg leading-8 text-ink-soft text-pretty">{t.optimize.hero.subtitle}</p>
     <nav aria-label={t.hero.toolsLabel} class="mt-6">
-      <ul class="flex flex-wrap gap-3">
-        <li><a href={optimizeHref} class="seg" aria-current="page">{t.hero.optimizeTab}</a></li>
-        <li><a href={ocrHref} class="seg">{t.hero.ocrTab}</a></li>
-      </ul>
+      <div class="seg-control">
+        <a href={optimizeHref} class="seg" aria-current="page">{t.hero.optimizeTab}</a>
+        <a href={ocrHref} class="seg">{t.hero.ocrTab}</a>
+      </div>
     </nav>
   </div>
 
