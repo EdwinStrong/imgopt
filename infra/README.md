@@ -152,6 +152,11 @@ aws lambda update-function-configuration `
 - Origin secret: created by Terraform and stored as SSM SecureString
   `/imgopt/<env>/origin/secret`. It is also in the state and the CloudFront
   Function code; rotate it with the procedure above.
+- Job access token secret: created by Terraform as `random_password.job_token`,
+  stored as SSM SecureString `/imgopt/<env>/job-token/secret`, and present in the
+  encrypted state. Rotating it invalidates every live job token: run
+  `terraform apply -replace="module.api.random_password.job_token"` from
+  `infra/envs/dev`, then force a cold start with the command above.
 - CloudFront private key: **never** in Terraform. The public pem is committed and
   the private key lives in SSM `/imgopt/<env>/cloudfront/private_key`.
 - The API reads these parameters at runtime with a role scoped to
