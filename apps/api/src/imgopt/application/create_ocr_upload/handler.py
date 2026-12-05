@@ -32,7 +32,7 @@ class CreateOcrUploadResult:
 
 
 class CreateOcrUploadHandler:
-    """Validates an OCR upload, checks Turnstile and the rate limit, then reserves a job."""
+    """Validates an OCR upload, checks the rate limit, then Turnstile, then reserves a job."""
 
     def __init__(
         self,
@@ -61,11 +61,6 @@ class CreateOcrUploadHandler:
             size=command.size,
         )
 
-        self._captcha.verify(
-            token=command.turnstile_token,
-            remote_ip=command.remote_ip,
-        )
-
         decision = self._rate_limiter.hit(
             subject=command.remote_ip or "unknown",
             limit=self._config.rate_limit_per_hour,
@@ -76,6 +71,11 @@ class CreateOcrUploadHandler:
                 "Upload limit reached. Try again later.",
                 retry_after=decision.retry_after,
             )
+
+        self._captcha.verify(
+            token=command.turnstile_token,
+            remote_ip=command.remote_ip,
+        )
 
         now = self._clock.now()
         job_id = self._ids.new_job_id()

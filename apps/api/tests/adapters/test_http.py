@@ -163,6 +163,13 @@ def test_rate_limit_returns_429(settings: Settings) -> None:
     assert response.json()["code"] == "rate_limited"
 
 
+def test_failed_captcha_attempts_count_against_the_rate_limit(settings: Settings) -> None:
+    limited = settings.model_copy(update={"rate_limit_per_hour": 2})
+    with TestClient(create_app(limited)) as client:
+        statuses = [client.post("/api/v1/uploads", json=_payload()).status_code for _ in range(3)]
+    assert statuses == [400, 400, 429]
+
+
 def test_malformed_job_id_returns_410_without_a_token(client: TestClient) -> None:
     response = client.get("/api/v1/jobs/not-a-uuid")
     assert response.status_code == 410

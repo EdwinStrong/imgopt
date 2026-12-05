@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from imgopt.adapters.inbound.http.app import create_app
+from imgopt.config import Settings
 from imgopt.domain.ocr import OcrJob
 from tests.helpers import succeeded_ocr_job
 
@@ -101,6 +103,22 @@ def test_ocr_missing_turnstile_is_problem_json(client: TestClient) -> None:
     assert response.status_code == 400
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["code"] == "captcha_failed"
+
+
+def test_failed_ocr_captcha_attempts_count_against_the_rate_limit(
+    settings: Settings,
+) -> None:
+    limited = settings.model_copy(update={"rate_limit_per_hour": 2})
+    with TestClient(create_app(limited)) as client:
+        statuses = [
+            client.post(
+                "/api/v1/ocr/uploads",
+                json=_payload(),
+                headers={"x-amz-content-sha256": "a" * 64},
+            ).status_code
+            for _ in range(3)
+        ]
+    assert statuses == [400, 400, 429]
 
 
 def test_ocr_download_before_success_is_409(client: TestClient) -> None:
