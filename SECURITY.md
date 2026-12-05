@@ -1,7 +1,7 @@
 # Security policy
 
-imgopt is a no-account image optimizer. The job UUID is the only credential for a
-job, and files are deleted within 24 hours.
+imgopt is a no-account image optimizer and OCR tool. The job UUID is the only
+credential for a job, and files are deleted within 72 hours.
 
 ## Reporting
 
@@ -13,7 +13,11 @@ reproduction. You will get an acknowledgement within 72 hours.
 
 - Buckets are private; CloudFront uses OAC. No S3 website hosting.
 - Uploads use a closed presigned POST policy and are re-encoded by the worker;
-  the original is never served.
+  the original is never served. OCR uploads use the same policy and only expose
+  the derived Markdown/JSON.
+- The OCR copy panel reads `document.md` through the API; the route validates the
+  job UUID and returns `410` for expired or missing artifacts. Downloads use the
+  same 10-minute signed URLs.
 - Turnstile is verified server-side, fails closed, and has a 3 s timeout.
 - The API never returns a 403/404 for a business error (CloudFront maps 403 to
   the static 404 page).
@@ -21,10 +25,11 @@ reproduction. You will get an acknowledgement within 72 hours.
 - Secrets live in SSM; CloudFront's private key never enters Terraform state.
 - Logs contain request id, route, status, duration and job id only. They never
   contain tokens, IPs, filenames or bodies.
-- Runtime IAM roles are scoped to the project's table, buckets, queue and SSM
-  path. The GitHub deploy roles are account-level because Terraform creates
-  those resources, but their trust is restricted to this repository and, for
-  production, the `production` environment.
+- Runtime IAM roles are scoped to the project's tables, buckets, queues and SSM
+  path. The OCR role reads `ocr/uploads/*`, writes `outputs/ocr/*` and cannot
+  read image variants. The GitHub deploy roles are account-level because
+  Terraform creates those resources, but their trust is restricted to this
+  repository and, for production, the `production` environment.
 - IAM roles are deployed with GitHub OIDC; no long-lived AWS keys are stored in
   GitHub.
 

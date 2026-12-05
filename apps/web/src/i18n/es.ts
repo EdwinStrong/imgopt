@@ -31,6 +31,30 @@ export const es = {
     optimizeTab: "Optimizar imágenes",
     ocrTab: "Extraer texto",
   },
+  home: {
+    eyebrow: "Herramientas",
+    optimize: {
+      title: "Imágenes más ligeras.",
+      body: "Convierte fotos a JPEG, AVIF y miniatura para la web. Hasta 25 MB y 40 MP.",
+      cta: "Abrir optimizador",
+    },
+    ocr: {
+      title: "Tus documentos, en texto.",
+      body: "Convierte PDFs y escaneos en Markdown y JSON, con el texto listo para copiar.",
+      cta: "Abrir OCR",
+    },
+  },
+  optimize: {
+    metaTitle: "Optimizar imágenes — imgopt",
+    metaDescription:
+      "Convierte fotos a JPEG, AVIF y miniatura para la web. Sin cuenta, sin marca de agua y sin datos de contacto.",
+    hero: {
+      titleBefore: "Imágenes",
+      titleAccent: "más ligeras.",
+      subtitle:
+        "Convierte fotos a JPEG, AVIF y una miniatura de 480 px. Sin cuenta, sin marca de agua y sin datos de contacto.",
+    },
+  },
   specs: {
     title: "Límites de uso",
     items: [

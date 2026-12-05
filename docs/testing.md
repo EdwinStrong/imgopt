@@ -55,10 +55,10 @@ marker fails the run.
 ```bash
 cd apps/api
 uv run pytest -m unit          # 17 tests, no I/O
-uv run pytest -m component     # 31 tests, real app + in-memory adapters
-uv run pytest -m integration   # 6 tests, moto-backed AWS adapters
+uv run pytest -m component     # 73 tests, real app + in-memory adapters
+uv run pytest -m integration   # 7 tests, moto-backed AWS adapters
 uv run pytest -m contract      # 5 tests, schemas/OpenAPI/fixtures
-uv run pytest                  # 59 tests, all markers
+uv run pytest                  # 113 tests, all markers
 ```
 
 Marker semantics:
@@ -150,7 +150,8 @@ cargo +stable-x86_64-pc-windows-gnu test --workspace
 The E2E suite is the only place where the real local topology is exercised:
 
 ```text
-browser/API → Node edge → Floci S3 → SQS → Rust Lambda → DynamoDB
+browser/API → Node edge → Floci S3 → SQS (image) → Rust image Lambda → DynamoDB
+browser/API → Node edge → Floci S3 → SQS (OCR) → Rust OCR Lambda → DynamoDB
             → signed download through the edge
 ```
 
@@ -175,14 +176,16 @@ pnpm exec playwright test -c tests/e2e/playwright.config.ts tests/e2e/specs/sign
 
 Specs:
 
-- `upload.spec.ts`: selects a real PNG in the browser, waits for the React
-  island to hydrate (the `/api/v1/config` response is the signal), uploads,
-  waits for three variants and downloads one through the signed URL.
+- `upload.spec.ts`: opens `/es/optimize/`, selects a real PNG in the browser,
+  waits for the React island to hydrate (the `/api/v1/config` response is the
+  signal), uploads, waits for three variants and downloads one through the
+  signed URL.
 - `signed-url.spec.ts`: creates a presigned POST through the API, uploads the
   bytes, polls the job to `succeeded`, asserts `optimized ≤ source`, downloads
   through a signed URL and confirms a tampered signature returns `403`.
-- `ocr.spec.ts`: uploads a PNG to `/es/ocr`, waits for the OCR Lambda, and
-  downloads both Markdown and JSON through signed URLs.
+- `ocr.spec.ts`: uploads the fixture PDF to `/es/ocr`, waits for the OCR Lambda,
+  asserts the extracted-text panel and downloads both Markdown and JSON, then
+  confirms the optimizer input survives the navigation back to `/es/optimize/`.
 
 The upload spec waits for `/api/v1/config` before `setInputFiles`. Without that
 wait, the test races React hydration and the submit button stays disabled.
@@ -209,8 +212,8 @@ Blocking pull-request jobs:
 E2E runs in a separate `E2E` workflow, triggered manually and on a daily
 schedule. It is not a blocking PR job until the Docker build time and runner
 reliability are measured; the command is identical to the local one. The
-workflow builds the worker, starts the stack, provisions Floci and runs
-`pnpm test:e2e`.
+workflow builds the image and OCR workers, starts the stack, provisions Floci
+and runs `pnpm test:e2e`.
 
 ## Adding a test
 

@@ -21,13 +21,14 @@ Browser
         v                         v
   Floci S3  <──────────────>  Floci :4566
   outputs                     S3 uploads/outputs/site
-                              DynamoDB jobs
-                              SQS jobs + DLQ
+                              DynamoDB image + OCR jobs
+                              SQS image + OCR jobs + DLQs
                               SSM parameters
-                              Lambda worker (provided.al2023, x86_64)
+                              Lambda image + OCR workers
                                    ^
   browser ── presigned POST ───────┘
-  S3 uploads ── ObjectCreated ──> SQS ──> Lambda
+  S3 uploads ── ObjectCreated ──> SQS (image) ──> image Lambda
+  S3 ocr/uploads ── ObjectCreated ──> SQS (OCR) ──> OCR Lambda
 ```
 
 - **Floci 2.6.0** emulates S3, SQS, DynamoDB, SSM, IAM and Lambda.
@@ -69,7 +70,8 @@ and compile dependencies. The OCR build also needs `.local/ocr-models`; the
 script downloads the pinned PP-OCRv6 set once if it is missing.
 
 Open <http://localhost:8080>. The root redirects to `/es/` or `/en/` based on
-`Accept-Language`.
+`Accept-Language`. The home is the tool hub; `/es/optimize/` and `/es/ocr/` are
+the focused tool pages.
 
 On macOS or Linux:
 
@@ -114,7 +116,7 @@ On bash, the equivalents are `scripts/local/down.sh`, `build-worker.sh` and
 | URL | Purpose |
 |---|---|
 | `http://localhost:8080` | Edge, site, API proxy and signed downloads |
-| `http://localhost:8080/api/v1/*` | FastAPI through the edge |
+| `http://localhost:8080/api/v1/*` | FastAPI through the edge (image and OCR routes) |
 | `http://localhost:8080/files/outputs/...` | Signed CloudFront-style download |
 | `http://localhost:8080/healthz` | Edge → API readiness |
 | `http://localhost:4566` | Floci AWS API |
@@ -189,6 +191,11 @@ End-to-end checks against the running stack:
 7. For the DLQ, use a transient failure: delete the uploaded object before the
    worker reads it (or send an SQS event for a missing key). After three receives
    the message lands in `imgopt-jobs-dlq-local` and the job is marked failed.
+8. OCR: open `/es/ocr/`, upload a PDF or image, wait for `succeeded`, copy the
+   extracted text, and download both Markdown and JSON.
+9. Request
+   `/api/v1/ocr/jobs/00000000-0000-4000-8000-000000000000/text` and confirm
+   `410`; the route must not leak another job's text.
 
 ## Troubleshooting
 
@@ -223,8 +230,9 @@ Change the host side of the mapping in `compose.yaml` and the matching
 
 `infra/local` applies the same `jobs`, `keys` and `worker` modules against Floci.
 It is optional for the browser flow, but it verifies that the Terraform
-resources can be created, updated and destroyed locally. The topology is in
-[`architecture/local-stack.md`](architecture/local-stack.md).
+resources can be created, updated and destroyed locally. OCR is provisioned by
+`provision.py`; `infra/local` does not include the OCR module yet. The topology
+is in [`architecture/local-stack.md`](architecture/local-stack.md).
 
 Terraform 1.10+ must be on `PATH`. On Windows install it with
 `winget install --id Hashicorp.Terraform -e`; on macOS use
@@ -276,6 +284,16 @@ The stack was exercised on Windows 11 with Docker Desktop 29.6.1 and Floci 2.6.0
   the phases and output sizes recorded in
   [`phase-0-spikes.md`](phase-0-spikes.md).
 
+### OCR verification (2026-12-05)
+
+- The OCR page uploaded the fixture PDF through the real local
+  edge/API/S3/SQS/Lambda path and downloaded Markdown and JSON.
+- `GET /api/v1/ocr/jobs/{id}/text` returned the full 5,297-character Markdown;
+  a missing job returned `410`.
+- Playwright passed 3/3: OCR, image upload and signed URLs.
+- The dev deploy applied the OCR Terraform and passed the smoke test. No real OCR
+  job has run against AWS yet.
+
 ## What is not simulated
 
 - CloudFront Functions run in a full Node VM, not the restricted CloudFront
@@ -283,6 +301,7 @@ The stack was exercised on Windows 11 with Docker Desktop 29.6.1 and Floci 2.6.0
 - CloudFront caching, OAC, TLS, ACM, Route 53 and the Cloudflare edge.
 - Cloudflare's rate-limit rule and a real Turnstile secret.
 - Real Lambda cold starts and arm64 performance.
+- OCR model/PDFium behavior and cold starts on AWS.
 - CloudWatch alarms and budget alerts.
 - IAM policy enforcement beyond Floci's optional checks.
 

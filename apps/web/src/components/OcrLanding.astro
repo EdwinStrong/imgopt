@@ -9,30 +9,28 @@ interface Props {
 
 const { lang } = Astro.props;
 const t = getDictionary(lang);
-const homeHref = `/${lang}/`;
+const optimizeHref = `/${lang}/optimize/`;
 const ocrHref = `/${lang}/ocr/`;
 ---
 
-<section
-  aria-labelledby="ocr-hero-title"
-  class="shell grid gap-12 pb-16 pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:items-start lg:gap-16 lg:pt-20"
->
-  <div class="rise">
-    <h1 id="ocr-hero-title">
+<section class="shell pb-16 pt-12 lg:pt-20">
+  <div class="max-w-3xl rise">
+    <p class="eyebrow">{t.hero.ocrTab}</p>
+    <h1 id="ocr-hero-title" class="mt-4">
       {t.ocr.hero.titleBefore}
       {" "}
       <em class="marker">{t.ocr.hero.titleAccent}</em>
     </h1>
-    <p class="mt-7 max-w-xl text-lg leading-8 text-ink-soft text-pretty">{t.ocr.hero.subtitle}</p>
+    <p class="mt-7 max-w-2xl text-lg leading-8 text-ink-soft text-pretty">{t.ocr.hero.subtitle}</p>
     <nav aria-label={t.hero.toolsLabel} class="mt-9">
       <ul class="flex flex-wrap gap-3">
-        <li><a href={homeHref} class="seg">{t.hero.optimizeTab}</a></li>
+        <li><a href={optimizeHref} class="seg">{t.hero.optimizeTab}</a></li>
         <li><a href={ocrHref} class="seg" aria-current="page">{t.hero.ocrTab}</a></li>
       </ul>
     </nav>
   </div>
 
-  <div class="rise rise-delay-1">
+  <div class="mt-10 rise rise-delay-1">
     <section aria-labelledby="ocr-uploader-title" class="card p-5 sm:p-7">
       <p class="eyebrow">{t.ocr.uploader.eyebrow}</p>
       <h2 id="ocr-uploader-title" class="mt-2 text-2xl sm:text-3xl">{t.ocr.uploader.title}</h2>

@@ -1,0 +1,117 @@
+---
+import { getDictionary, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+  optimizeHref: string;
+  ocrHref: string;
+}
+
+const { lang, optimizeHref, ocrHref } = Astro.props;
+const t = getDictionary(lang);
+---
+
+<section aria-labelledby="what-title" class="shell py-20 lg:py-28">
+  <div class="grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+    <div>
+      <h2 id="what-title">{t.what.title}</h2>
+      <p class="mt-5 max-w-sm text-base leading-7 text-muted">{t.what.note}</p>
+    </div>
+    <ul class="grid gap-x-10 gap-y-10 sm:grid-cols-2">
+      {
+        t.what.items.map((item) => (
+          <li class="border-t border-line pt-6">
+            <h3 class="text-lg">{item.title}</h3>
+            <p class="mt-2 text-base leading-7 text-ink-soft">{item.body}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="examples-title" class="border-t border-line">
+  <div class="shell py-20 lg:py-28">
+    <h2 id="examples-title">{t.examples.title}</h2>
+    <div class="mt-14 grid gap-14 lg:grid-cols-2 lg:gap-16">
+      <article aria-labelledby="example-optimizer" class="min-w-0">
+        <h3 id="example-optimizer" class="text-xl">{t.examples.optimizer.title}</h3>
+        <figure class="mt-6">
+          <img
+            src="/samples/sample-input.webp"
+            alt={t.examples.optimizer.alt}
+            width="320"
+            height="240"
+            loading="lazy"
+            decoding="async"
+            class="block h-auto w-full max-w-[20rem] rounded-xl border border-line"
+          />
+          <figcaption class="mt-3 max-w-md text-sm leading-6 text-muted">
+            {t.examples.optimizer.caption}
+          </figcaption>
+        </figure>
+        <ul class="mt-6 space-y-2.5 text-sm font-medium text-ink-soft">
+          {
+            t.examples.optimizer.outputs.map((output) => (
+              <li class="flex items-center gap-3">
+                <span class="status-dot" aria-hidden="true"></span>
+                {output}
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+
+      <article aria-labelledby="example-ocr" class="min-w-0">
+        <h3 id="example-ocr" class="text-xl">{t.examples.ocr.title}</h3>
+        <figure class="mt-6">
+          <pre class="md-sample" tabindex="0"><code>{t.examples.ocr.markdown}</code></pre>
+          <figcaption class="mt-3 max-w-md text-sm leading-6 text-muted">
+            {t.examples.ocr.caption}
+          </figcaption>
+        </figure>
+        <ul class="mt-6 space-y-2.5 text-sm font-medium text-ink-soft">
+          {
+            t.examples.ocr.outputs.map((output) => (
+              <li class="flex items-center gap-3">
+                <span class="status-dot" aria-hidden="true"></span>
+                {output}
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="faq-title" class="border-t border-line">
+  <div class="shell grid gap-10 py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-28">
+    <h2 id="faq-title">{t.faq.title}</h2>
+    <div class="faq">
+      {
+        t.faq.items.map((item) => (
+          <details>
+            <summary>{item.q}</summary>
+            <p class="faq-answer">{item.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="cta-title" class="shell pb-20 lg:pb-28">
+  <div class="on-ink rounded-[1.25rem] bg-ink px-6 py-12 text-surface sm:px-12 sm:py-16">
+    <h2 id="cta-title" class="max-w-2xl text-surface">{t.cta.title}</h2>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a href={optimizeHref} class="btn btn-lime">{t.cta.optimize}</a>
+      <a
+        href={ocrHref}
+        class="btn border border-surface/50 text-surface hover:border-surface hover:bg-surface hover:text-ink"
+      >
+        {t.cta.ocr}
+      </a>
+    </div>
+  </div>
+</section>

@@ -11,7 +11,7 @@ test("uploads a PNG and downloads a signed variant", async ({ page }) => {
   const configLoaded = page.waitForResponse((response) =>
     response.url().includes("/api/v1/config"),
   );
-  await page.goto("/es/");
+  await page.goto("/es/optimize/");
   await configLoaded;
 
   await page.setInputFiles("#image-file", fixture);
