@@ -421,7 +421,7 @@ export default function OptimizerApp({ lang }: Props) {
           <div>
             <label
               htmlFor="image-file"
-              className="dropzone"
+              className="dropzone lg:min-h-44"
               data-dragging={dragging ? "true" : "false"}
               data-disabled={busy ? "true" : "false"}
               onDragOver={(event) => {
