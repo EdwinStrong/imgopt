@@ -8,6 +8,7 @@ const fixture = path.join(process.cwd(), "tests", "e2e", "fixtures", "sample.png
 
 interface UploadTicket {
   jobId: string;
+  accessToken: string;
   upload: {
     url: string;
     fields?: Record<string, string>;
@@ -59,7 +60,9 @@ test("presigned upload reaches the worker and signed URLs reject tampering", asy
   await expect
     .poll(
       async () => {
-        const response = await request.get(`/api/v1/jobs/${ticket.jobId}`);
+        const response = await request.get(`/api/v1/jobs/${ticket.jobId}`, {
+          headers: { "X-Imgopt-Job-Token": ticket.accessToken },
+        });
         if (response.status() !== 200) return `http_${response.status()}`;
         job = (await response.json()) as JobResponse;
         return job.status;
@@ -76,6 +79,7 @@ test("presigned upload reaches the worker and signed URLs reject tampering", asy
 
   const ticketResponseDownload = await request.get(
     `/api/v1/jobs/${ticket.jobId}/download/optimized`,
+    { headers: { "X-Imgopt-Job-Token": ticket.accessToken } },
   );
   expect(ticketResponseDownload.status()).toBe(200);
   const { url } = (await ticketResponseDownload.json()) as { url: string };
