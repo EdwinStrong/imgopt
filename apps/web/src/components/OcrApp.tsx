@@ -585,7 +585,7 @@ export default function OcrApp({ lang }: Props) {
           <div>
             <label
               htmlFor="ocr-file"
-              className="dropzone"
+              className="dropzone lg:min-h-44"
               data-dragging={dragging ? "true" : "false"}
               data-disabled={busy ? "true" : "false"}
               onDragOver={(event) => {

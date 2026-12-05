@@ -110,6 +110,10 @@
     -webkit-tap-highlight-color: rgb(11 107 87 / 0.15);
   }
 
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -147,6 +151,11 @@
 
   .skip-link:focus {
     translate: 0;
+  }
+
+  /* Tool pages keep the full hero above the fold on a 1366x768 viewport. */
+  .tool-hero h1 {
+    font-size: clamp(2.5rem, 1rem + 3.6vw, 4rem);
   }
 
   /* Sentence case, no tracking: the page does not shout its section names. */
