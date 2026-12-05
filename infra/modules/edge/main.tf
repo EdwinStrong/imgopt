@@ -246,8 +246,8 @@ resource "aws_cloudfront_distribution" "this" {
   }
 
   # Custom error responses are distribution-wide, so a 403 mapping would also
-  # rewrite the API's job_token_invalid problem+json into this page. The S3
-  # ListBucket grants above make missing objects return 404 instead of 403,
+  # rewrite the API's job_token_invalid problem+json into /404.html. The S3
+  # ListBucket grants below make missing objects return 404 instead of 403,
   # leaving API 403 responses untouched.
   custom_error_response {
     error_code            = 404
