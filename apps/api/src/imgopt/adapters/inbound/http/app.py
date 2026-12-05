@@ -23,7 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="imgopt API",
         version="0.1.0",
         description=(
-            "Image optimization jobs. The job id is the only credential; "
+            "Image optimization jobs. Job reads require the token returned at creation; "
             "responses use RFC 9457 problem+json."
         ),
         # CloudFront forwards the origin Host header, so Starlette's automatic
@@ -44,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=[
                 "Content-Type",
                 "CF-Turnstile-Response",
+                "X-Imgopt-Job-Token",
                 "x-amz-content-sha256",
                 "x-request-id",
             ],

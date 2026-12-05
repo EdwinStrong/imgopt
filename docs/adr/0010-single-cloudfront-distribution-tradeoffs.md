@@ -21,10 +21,14 @@ with OAC and a trusted key group. A CloudFront Function redirects `/` by
 ## Consequences
 
 - Same-origin frontend: no CORS in production, no separate DNS record.
-- Distribution-level custom error handling maps **all** 403 responses to
-  `/404.html` with status 404. An expired signed download returns HTML, not a
-  JSON error. The API re-signs on each click and URLs live 10 minutes; the
-  behavior is documented rather than hidden.
+- Distribution-level custom error handling maps **only** 404 responses to
+  `/404.html` with status 404. A 403 mapping would also replace the API's
+  `job_token_invalid` problem+json, so 403 stays unmapped. The S3 bucket policies
+  grant `s3:ListBucket` to CloudFront, which makes missing objects return 404
+  and still reach the branded page; unmatched API paths also receive that page.
+  An expired or invalid signed download is rejected by CloudFront itself and
+  returns its plain 403 response instead of HTML. The API re-signs on each click
+  and URLs live 10 minutes; the behavior is documented rather than hidden.
 - `/files/*` uses a zero-TTL cache policy. Downloads carry no extra query
   parameters; the worker stores `Content-Disposition: attachment; filename=...`
   as S3 object metadata, so CloudFront never has to forward a signed override

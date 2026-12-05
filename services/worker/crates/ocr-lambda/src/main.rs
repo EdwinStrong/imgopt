@@ -215,7 +215,7 @@ fn env_bool(name: &str, default: bool) -> bool {
 }
 
 fn job_ref(id: uuid::Uuid) -> String {
-    // The job UUID is the download credential; logs keep only a correlation prefix.
+    // Logs keep only a correlation prefix; the UUID is not an access credential.
     id.to_string()[..8].to_string()
 }
 

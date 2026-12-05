@@ -168,7 +168,7 @@ export const es = {
       },
       {
         heading: "Seguridad",
-        body: "Los buckets son privados. Las descargas usan URLs firmadas de diez minutos. El identificador del trabajo es la única credencial y no se indexa. No se sirve el archivo original sin re-codificar.",
+        body: "Los buckets son privados. Las descargas usan URLs firmadas de diez minutos. El token de acceso del trabajo es la única credencial y no se indexa. No se sirve el archivo original sin re-codificar.",
       },
       {
         heading: "Tus derechos",

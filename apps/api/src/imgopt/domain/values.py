@@ -79,7 +79,7 @@ VARIANT_SPECS: tuple[VariantSpec, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class JobId:
-    """Validated job identifier. UUIDv4 is the public bearer token."""
+    """Validated job identifier. The UUID is public; reads require the job token."""
 
     value: UUID
 

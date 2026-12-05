@@ -77,8 +77,11 @@ def test_openapi_documents_the_same_origin_contract() -> None:
     parameters = schema["paths"]["/api/v1/uploads"]["post"]["parameters"]
     names = {parameter["name"] for parameter in parameters}
     assert {"CF-Turnstile-Response", "x-amz-content-sha256"} <= names
-    assert "403" not in schema["paths"]["/api/v1/jobs/{job_id}"]["get"]["responses"]
-    assert "404" not in schema["paths"]["/api/v1/jobs/{job_id}"]["get"]["responses"]
+    job_get = schema["paths"]["/api/v1/jobs/{job_id}"]["get"]
+    assert "403" in job_get["responses"]
+    assert "404" not in job_get["responses"]
+    job_parameters = {parameter["name"] for parameter in job_get["parameters"]}
+    assert "X-Imgopt-Job-Token" in job_parameters
 
 
 def test_fixture_timestamps_are_utc() -> None:

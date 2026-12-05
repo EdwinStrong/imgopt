@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "imgopt API",
-    "description": "Image optimization jobs. The job id is the only credential; responses use RFC 9457 problem+json.",
+    "description": "Image optimization jobs. Job reads require the token returned at creation; responses use RFC 9457 problem+json.",
     "version": "0.1.0"
   },
   "paths": {
@@ -169,6 +169,22 @@
               "type": "string",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "X-Imgopt-Job-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Imgopt-Job-Token"
+            }
           }
         ],
         "responses": {
@@ -269,6 +285,17 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         }
       }
@@ -294,6 +321,22 @@
             "schema": {
               "type": "string",
               "title": "Variant"
+            }
+          },
+          {
+            "name": "X-Imgopt-Job-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Imgopt-Job-Token"
             }
           }
         ],
@@ -395,6 +438,17 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         }
       }
@@ -562,6 +616,22 @@
               "type": "string",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "X-Imgopt-Job-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Imgopt-Job-Token"
+            }
           }
         ],
         "responses": {
@@ -662,6 +732,17 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         }
       }
@@ -687,6 +768,22 @@
             "schema": {
               "type": "string",
               "title": "Artifact"
+            }
+          },
+          {
+            "name": "X-Imgopt-Job-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Imgopt-Job-Token"
             }
           }
         ],
@@ -788,6 +885,17 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         }
       }
@@ -804,6 +912,22 @@
             "schema": {
               "type": "string",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "X-Imgopt-Job-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Imgopt-Job-Token"
             }
           }
         ],
@@ -905,6 +1029,17 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         }
       }
@@ -1179,6 +1314,10 @@
             "type": "string",
             "title": "Jobid"
           },
+          "accessToken": {
+            "type": "string",
+            "title": "Accesstoken"
+          },
           "status": {
             "$ref": "#/components/schemas/JobStatus"
           },
@@ -1194,6 +1333,7 @@
         "type": "object",
         "required": [
           "jobId",
+          "accessToken",
           "status",
           "expiresAt",
           "upload"
@@ -1459,6 +1599,10 @@
             "type": "string",
             "title": "Jobid"
           },
+          "accessToken": {
+            "type": "string",
+            "title": "Accesstoken"
+          },
           "status": {
             "$ref": "#/components/schemas/OcrJobStatus"
           },
@@ -1474,6 +1618,7 @@
         "type": "object",
         "required": [
           "jobId",
+          "accessToken",
           "status",
           "expiresAt",
           "upload"

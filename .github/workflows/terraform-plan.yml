@@ -43,20 +43,14 @@ jobs:
           TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
         run: |
+          set -o pipefail
           terraform init -input=false \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
             -backend-config="key=envs/dev/terraform.tfstate" \
             -backend-config="region=us-east-1"
-          terraform plan -no-color -input=false -out=tfplan
-          terraform show -no-color tfplan > plan.txt
-          {
-            echo "### Terraform plan (dev, main)"
-            echo '```'
-            head -c 60000 plan.txt
-            echo
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Print the plan
-        working-directory: infra/envs/dev
-        run: cat plan.txt
+          if ! terraform plan -input=false -out=tfplan > plan.log 2>&1; then
+            tail -n 80 plan.log
+            exit 1
+          fi
+          terraform show -json tfplan \
+            | jq -r '.resource_changes[]? | "\(.address) \(.change.actions | join("/"))"'

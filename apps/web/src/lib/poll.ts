@@ -1,4 +1,5 @@
 import { api } from "./api";
+import type { JobSession } from "./job-session";
 import type { Job } from "./state";
 
 export class JobGoneError extends Error {
@@ -12,7 +13,7 @@ const DELAYS = [1_000, 1_500, 2_000, 3_000, 5_000] as const;
 const MAX_WAIT_MS = 15 * 60 * 1_000;
 
 export async function pollJob(
-  jobId: string,
+  session: JobSession,
   onUpdate: (job: Job) => void,
   signal: AbortSignal,
 ): Promise<Job> {
@@ -24,11 +25,12 @@ export async function pollJob(
     await waitWhileHidden(signal);
 
     const { data, response } = await api.GET("/api/v1/jobs/{job_id}", {
-      params: { path: { job_id: jobId } },
+      params: { path: { job_id: session.jobId } },
+      headers: { "X-Imgopt-Job-Token": session.accessToken },
       signal,
     });
 
-    if (response.status === 410) {
+    if (response.status === 403 || response.status === 410) {
       throw new JobGoneError();
     }
     if (!data) {
