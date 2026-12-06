@@ -19,8 +19,6 @@ export const es = {
     ocr: "OCR",
     privacy: "Privacidad",
     terms: "Términos",
-    github: "GitHub",
-    githubLabel: "Ver el código de imgopt en GitHub",
     portfolio: "Portafolio",
     portfolioLabel: "Abrir el portafolio de EdwinStrong en una pestaña nueva",
   },
@@ -145,7 +143,6 @@ export const es = {
   footer: {
     tagline: "Optimiza imágenes y extrae texto de documentos.",
     builtBy: "Diseñado y construido por EdwinStrong.",
-    source: "Código abierto en GitHub",
     rights: "Todos los derechos reservados.",
     legal: "Legal",
   },
