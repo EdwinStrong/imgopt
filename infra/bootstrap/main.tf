@@ -104,10 +104,15 @@ data "aws_iam_policy_document" "assume_dev" {
       values   = ["sts.amazonaws.com"]
     }
 
+    # The deploy job runs in the develop environment; web-publish keeps the
+    # branch subject because it does not need environment secrets.
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${local.github_subject}:ref:refs/heads/main"]
+      values = [
+        "${local.github_subject}:ref:refs/heads/main",
+        "${local.github_subject}:environment:develop",
+      ]
     }
   }
 }
@@ -127,13 +132,16 @@ data "aws_iam_policy_document" "assume_plan" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # The plan role is only assumable from workflows on main. The plan
-    # workflow plans main only; it never checks out a pull request head, so a
-    # PR-triggered workflow can never assume it.
+    # The plan workflow runs in the develop environment on main. It never
+    # checks out a pull request head, so a PR-triggered workflow can never
+    # assume it.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${local.github_subject}:ref:refs/heads/main"]
+      values = [
+        "${local.github_subject}:ref:refs/heads/main",
+        "${local.github_subject}:environment:develop",
+      ]
     }
   }
 }

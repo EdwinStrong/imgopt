@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   deploy:
-    # Cloudflare credentials are scoped to the production environment.
-    environment: production
+    # Cloudflare credentials are scoped to the develop environment.
+    environment: develop
     runs-on: ubuntu-latest
     outputs:
       site_bucket: ${{ steps.outputs.outputs.site_bucket }}
