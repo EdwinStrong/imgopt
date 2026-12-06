@@ -7,7 +7,7 @@ deleted within 72 hours at most.
 ## Reporting
 
 Do not open a public issue for a vulnerability. Email
-`hola@edwinpacheco.me` with a description and, if possible, a minimal
+`edwinpacheco888@gmail.com` with a description and, if possible, a minimal
 reproduction. You will get an acknowledgement within 72 hours.
 
 ## Supported versions

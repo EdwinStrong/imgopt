@@ -24,7 +24,7 @@ export const en: Dictionary = {
     github: "GitHub",
     githubLabel: "View imgopt source on GitHub",
     portfolio: "Portfolio",
-    portfolioLabel: "Open Edwin Pacheco's portfolio in a new tab",
+    portfolioLabel: "Open EdwinStrong's portfolio in a new tab",
   },
   hero: {
     titleBefore: "Lighter images.",
@@ -145,7 +145,7 @@ export const en: Dictionary = {
   },
   footer: {
     tagline: "Optimize images and extract text from documents.",
-    builtBy: "Designed and built by Edwin Pacheco.",
+    builtBy: "Designed and built by EdwinStrong.",
     source: "Open source on GitHub",
     rights: "All rights reserved.",
     legal: "Legal",
@@ -175,7 +175,7 @@ export const en: Dictionary = {
       },
       {
         heading: "Your rights",
-        body: "Because there are no accounts, we do not keep a history linked to you. To exercise an access, rectification or erasure right, email hola@edwinpacheco.me with the approximate date and time of use.",
+        body: "Because there are no accounts, we do not keep a history linked to you. To exercise an access, rectification or erasure right, email edwinpacheco888@gmail.com with the approximate date and time of use.",
       },
       {
         heading: "Cookies and third parties",
