@@ -128,8 +128,8 @@ page cannot mask a response.
 
 ## Local development
 
-Prerequisites: Node 24, pnpm 11, uv and Python 3.12+. AWS and Rust are only
-needed for the deployed paths.
+Prerequisites: Node 24, pnpm 11, uv 0.13.9+ and Python 3.12+. AWS and Rust are
+only needed for the deployed paths.
 
 ```bash
 cp .env.example .env

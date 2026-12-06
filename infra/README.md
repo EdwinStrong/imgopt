@@ -28,7 +28,8 @@ key.
 
    Copy `state_bucket`, `deploy_role_dev` and `deploy_role_prod` into GitHub
    repository variables (`TF_STATE_BUCKET`, `AWS_DEPLOY_ROLE_DEV`,
-   `AWS_DEPLOY_ROLE_PROD`).
+   `AWS_DEPLOY_ROLE_PROD`). Store the alert address as the `ALERT_EMAIL`
+   Actions secret, not a variable.
 
 2. **Generate the CloudFront signing key**
 
@@ -71,6 +72,21 @@ key.
    Required environment variables: `CLOUDFLARE_API_TOKEN`,
    `TF_VAR_cloudflare_account_id`, `TF_VAR_cloudflare_zone_id` and optionally
    `TF_VAR_alert_email`.
+
+## GitHub production environment
+
+Create a `production` environment. Allow the `main` branch and `v*` tags in its
+deployment branch and tag policy: release workflows run on the tag ref, so a
+main-only policy blocks production releases. Both `release.yml` jobs that can
+assume the production role ask for approval.
+
+Required reviewers are only available on public repositories for the Free, Pro
+and Team plans; add them once the repository is public. Do not enable
+`prevent_self_review` unless a second reviewer is available.
+
+Keep Cloudflare production credentials in the environment scope. Dev uses the
+repository-level secrets; environment secrets with the same names override them
+for production.
 
 ## Cloudflare token
 
@@ -169,6 +185,8 @@ These findings are accepted, not fixed, in the current hardening plan:
 | Risk | Decision | Reason | Review when |
 |---|---|---|---|
 | State on SSE-S3, not a CMK | Accepted | The bucket is private and versioned; a CMK adds a state-lockout path | Managed-key encryption is required or state leaves the dedicated bucket |
+| Deploy role can manage all CloudFront and ACM resources in the account | Accepted for now | CloudFront create/list and ACM request APIs do not support resource-level permissions | imgopt moves to a dedicated AWS account |
+| Cloudflare token covers the shared `edwinpacheco.me` zone | Accepted for now | imgopt lives on a subdomain of the portfolio zone | imgopt moves to a dedicated zone or domain |
 | No AWS WAF on CloudFront | Accepted | Fixed cost and managed rules; Cloudflare already filters normal traffic | Abuse incidents occur or the budget allows it |
 | Full CSP in `<meta>`, not a header | Accepted | Hashes are generated at build; a static CloudFront header drifts | Astro can emit per-build headers or the site moves to a server |
 | OCR role access to `ocr/uploads/*` and `outputs/ocr/*` | Accepted | The worker needs per-job read/write; IAM cannot filter by dynamic prefix | An STS session with a per-job policy becomes possible |
