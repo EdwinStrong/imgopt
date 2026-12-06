@@ -13,7 +13,7 @@ dependencies = [
   "boto3>=1.40,<2",
   "httpx>=0.28,<1",
   "aws-lambda-powertools>=3.20,<4",
-  "cryptography>=45,<47",
+  "cryptography>=45,<51",
   "python-multipart>=0.0.20,<1",
 ]
 
