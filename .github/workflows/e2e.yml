@@ -49,6 +49,12 @@ jobs:
       - name: Build OCR Lambda package
         run: ./scripts/local/build-ocr.sh
 
+      - name: Start Floci
+        run: docker compose up -d --build floci
+
+      - name: Provision buckets, queues, keys and Lambda
+        run: docker compose --profile tools run --rm --build provision
+
       - name: Start stack
         run: docker compose up -d --build
 
@@ -64,9 +70,6 @@ jobs:
           echo "stack did not become healthy" >&2
           docker compose ps
           exit 1
-
-      - name: Provision buckets, queues, keys and Lambda
-        run: docker compose --profile tools run --rm --build provision
 
       - name: Run Playwright E2E
         run: pnpm test:e2e
