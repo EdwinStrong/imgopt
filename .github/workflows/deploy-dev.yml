@@ -111,7 +111,9 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_DEV }}
+          # The production environment changes the OIDC subject, so this job
+          # must use the environment-bound role.
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_PROD }}
           aws-region: us-east-1
 
       - name: Store the CloudFront private key
