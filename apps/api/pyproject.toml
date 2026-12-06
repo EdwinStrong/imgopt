@@ -13,13 +13,13 @@ dependencies = [
   "boto3>=1.40,<2",
   "httpx>=0.28,<1",
   "aws-lambda-powertools>=3.20,<4",
-  "cryptography>=45,<47",
+  "cryptography>=50,<51",
   "python-multipart>=0.0.20,<1",
 ]
 
 [dependency-groups]
 dev = [
-  "pytest>=8.4,<9",
+  "pytest>=9.0.3,<10",
   "pytest-cov>=6.2,<8",
   "moto[dynamodb,s3]>=5.1,<6",
   "jsonschema>=4.25,<5",

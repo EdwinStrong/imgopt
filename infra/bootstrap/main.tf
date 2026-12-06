@@ -206,22 +206,149 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   statement {
-    sid = "ProjectServices"
-    actions = [
-      "s3:*",
-      "dynamodb:*",
-      "sqs:*",
-      "lambda:*",
-      "cloudfront:*",
-      "acm:*",
-      "ssm:*",
-      "logs:*",
-      "cloudwatch:*",
-      "sns:*",
-      "budgets:*",
-      "tag:*",
-      "sts:GetCallerIdentity",
+    sid     = "ProjectS3"
+    actions = ["s3:*"]
+    resources = [
+      "arn:aws:s3:::${var.project_name}-*",
     ]
+  }
+
+  statement {
+    sid     = "ProjectDynamoDb"
+    actions = ["dynamodb:*"]
+    resources = [
+      "arn:aws:dynamodb:${var.aws_region}:${local.account_id}:table/${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid     = "ProjectSqs"
+    actions = ["sqs:*"]
+    resources = [
+      "arn:aws:sqs:${var.aws_region}:${local.account_id}:${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid     = "ProjectLambda"
+    actions = ["lambda:*"]
+    resources = [
+      "arn:aws:lambda:${var.aws_region}:${local.account_id}:layer:${var.project_name}-*",
+      "arn:aws:lambda:${var.aws_region}:${local.account_id}:function:${var.project_name}-*",
+      "arn:aws:lambda:${var.aws_region}:${local.account_id}:event-source-mapping:*",
+    ]
+  }
+
+  statement {
+    sid       = "PublicLambdaLayers"
+    actions   = ["lambda:GetLayerVersion"]
+    resources = ["arn:aws:lambda:${var.aws_region}:*:layer:*"]
+  }
+
+  statement {
+    sid     = "ProjectSsmParameters"
+    actions = ["ssm:*"]
+    resources = [
+      "arn:aws:ssm:${var.aws_region}:${local.account_id}:parameter/${var.project_name}/*",
+    ]
+  }
+
+  statement {
+    sid       = "ProjectSsmList"
+    actions   = ["ssm:DescribeParameters"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid     = "ProjectLogs"
+    actions = ["logs:*"]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${local.account_id}:log-group:/aws/lambda/${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectLogsList"
+    actions = [
+      "logs:ListTagsLogGroup",
+      "logs:ListTagsForResource",
+      "logs:GetLogGroupFields",
+      "logs:DescribeLogStreams",
+      "logs:DescribeLogGroups",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid     = "ProjectCloudWatch"
+    actions = ["cloudwatch:*"]
+    resources = [
+      "arn:aws:cloudwatch:${var.aws_region}:${local.account_id}:alarm:${var.project_name}-*",
+      "arn:aws:cloudwatch::${local.account_id}:dashboard/${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectCloudWatchList"
+    actions = [
+      "cloudwatch:ListDashboards",
+      "cloudwatch:DescribeAlarms",
+      "cloudwatch:DescribeAlarmHistory",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid     = "ProjectSns"
+    actions = ["sns:*"]
+    resources = [
+      "arn:aws:sns:${var.aws_region}:${local.account_id}:${var.project_name}-*",
+    ]
+  }
+
+  statement {
+    sid = "ProjectAcmCertificates"
+    actions = [
+      "acm:RenewCertificate",
+      "acm:RemoveTagsFromCertificate",
+      "acm:ListTagsForCertificate",
+      "acm:GetCertificate",
+      "acm:DescribeCertificate",
+      "acm:DeleteCertificate",
+      "acm:AddTagsToCertificate",
+    ]
+    resources = [
+      "arn:aws:acm:${var.aws_region}:${local.account_id}:certificate/*",
+    ]
+  }
+
+  statement {
+    sid       = "ProjectCloudFront"
+    actions   = ["cloudfront:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectAcmCreate"
+    actions   = ["acm:RequestCertificate", "acm:ListCertificates"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectBudgets"
+    actions   = ["budgets:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "ProjectTags"
+    actions   = ["tag:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "Identity"
+    actions   = ["sts:GetCallerIdentity"]
     resources = ["*"]
   }
 

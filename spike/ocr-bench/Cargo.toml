@@ -7,6 +7,6 @@ publish = false
 [dependencies]
 anyhow = "1"
 image = "0.25"
-oar-ocr = { version = "=0.10.3", default-features = false, features = ["auto-download", "simd"] }
+oar-ocr = { version = "=0.11.2", default-features = false, features = ["auto-download", "simd"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

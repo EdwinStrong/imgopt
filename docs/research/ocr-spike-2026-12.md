@@ -17,7 +17,7 @@ starts only if the engine itself is good enough.
 
 | Piece | Choice |
 |---|---|
-| OCR orchestration | `oar-ocr` 0.10.3 (Apache-2.0) |
+| OCR orchestration | `oar-ocr` 0.11.2 (Apache-2.0) |
 | Models | PP-OCRv6 tiny / small / medium (detection + recognition + dictionary) |
 | Inference | ONNX Runtime 1.28.0, CPU, dynamic library from the manylinux_2_28 PyPI wheel |
 | Build | Rust 1.100, Debian bookworm container, Linux x86_64 |
@@ -176,7 +176,8 @@ ORT_PREFER_DYNAMIC_LINK=1
 `oar-ocr` must be built with `default-features = false` and only
 `["auto-download", "simd"]`; otherwise `download-binaries` pulls the broken
 prebuilt. The wheel is pinned by URL and SHA-256
-(`a166b78e…98bb5`).
+(`a166b78e…98bb5`). The production build uses `oar-ocr` 0.11.2 with that same
+1.28 wheel, so the prebuilt-binary failure does not apply.
 
 ### 2. `oar-ocr-core` forces `ort/copy-dylibs`
 
@@ -292,7 +293,8 @@ phase 0 result is reviewed.
 ## Files
 
 - `spike/ocr-bench/src/main.rs`: OCR runner, `--det-limit`, `hypot` shim.
-- `spike/ocr-bench/Cargo.toml`: pins `oar-ocr = 0.10.3`, disables prebuilt ORT.
+- `spike/ocr-bench/Cargo.toml`: pins `oar-ocr = 0.11.2` (zip 9.9.0), disables
+  prebuilt ORT.
 - `spike/Dockerfile`: bookworm builder, wheel `.so`, dynamic linking.
 - `spike/Dockerfile.al2023`: copies `/out` onto the official AL2023 base image.
 - `spike/prepare_corpus.py`: renders BOE prose pages and Quixote fixtures.

@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir "boto3>=1.40,<2" "cryptography>=45,<47"
+RUN pip install --no-cache-dir "boto3>=1.40,<2" "cryptography>=50,<51"
 
 COPY scripts/local/provision.py /app/provision.py
 
