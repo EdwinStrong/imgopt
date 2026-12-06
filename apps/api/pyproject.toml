@@ -19,7 +19,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-  "pytest>=8.4,<9",
+  "pytest>=8.4,<10",
   "pytest-cov>=6.2,<8",
   "moto[dynamodb,s3]>=5.1,<6",
   "jsonschema>=4.25,<5",
