@@ -22,7 +22,7 @@ export const es = {
     github: "GitHub",
     githubLabel: "Ver el código de imgopt en GitHub",
     portfolio: "Portafolio",
-    portfolioLabel: "Abrir el portafolio de Edwin Pacheco en una pestaña nueva",
+    portfolioLabel: "Abrir el portafolio de EdwinStrong en una pestaña nueva",
   },
   hero: {
     titleBefore: "Imágenes más ligeras.",
@@ -144,7 +144,7 @@ export const es = {
   },
   footer: {
     tagline: "Optimiza imágenes y extrae texto de documentos.",
-    builtBy: "Diseñado y construido por Edwin Pacheco.",
+    builtBy: "Diseñado y construido por EdwinStrong.",
     source: "Código abierto en GitHub",
     rights: "Todos los derechos reservados.",
     legal: "Legal",
@@ -174,7 +174,7 @@ export const es = {
       },
       {
         heading: "Tus derechos",
-        body: "Como no hay cuentas, no mantenemos un historial asociado a ti. Si necesitas ejercer un derecho de acceso, rectificación o supresión, escribe a hola@edwinpacheco.me indicando la fecha y la hora aproximada de uso.",
+        body: "Como no hay cuentas, no mantenemos un historial asociado a ti. Si necesitas ejercer un derecho de acceso, rectificación o supresión, escribe a edwinpacheco888@gmail.com indicando la fecha y la hora aproximada de uso.",
       },
       {
         heading: "Cookies y terceros",
