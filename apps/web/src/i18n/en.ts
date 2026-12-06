@@ -21,8 +21,6 @@ export const en: Dictionary = {
     ocr: "OCR",
     privacy: "Privacy",
     terms: "Terms",
-    github: "GitHub",
-    githubLabel: "View imgopt source on GitHub",
     portfolio: "Portfolio",
     portfolioLabel: "Open EdwinStrong's portfolio in a new tab",
   },
@@ -146,7 +144,6 @@ export const en: Dictionary = {
   footer: {
     tagline: "Optimize images and extract text from documents.",
     builtBy: "Designed and built by EdwinStrong.",
-    source: "Open source on GitHub",
     rights: "All rights reserved.",
     legal: "Legal",
   },
